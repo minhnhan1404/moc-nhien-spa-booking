@@ -1,24 +1,403 @@
 @import 'tailwindcss';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-@source '../**/*.blade.php';
-@source '../**/*.js';
-@source '../**/*.jsx';
+:root,
+[data-theme="spa"] {
+    --bg: #F4F7F5;
+    --surface: #FFFFFF;
+    --elevated: #EAF1ED;
+    --border: #D7E1DB;
+    --text: #132A23;
+    --muted: #476359;
+    --primary: #1F5143;
+    --on-primary: #FFFFFF;
+    --accent: #2F7A63;
+    --on-accent: #FFFFFF;
+    --accent-soft: #E5F1EC;
+    --slot-held-bg: #ECF2EF;
+    --slot-held-border: #5E7D72;
+    --slot-booked-bg: #E7EEEA;
+    --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
+    --radius-card: 1rem;
+    --radius-btn: 0.75rem;
+    --radius-pill: 9999px;
+    --shadow-card: 0 2px 10px rgba(19, 42, 35, 0.04), 0 8px 24px rgba(19, 42, 35, 0.04);
+    --focus-ring: #2F7A63;
+    --st-confirmed-bg: #E0F2EA;
+    --st-confirmed-fg: #144936;
+    --st-pending-bg: #FDF1DA;
+    --st-pending-fg: #7A4B0A;
+    --st-late-bg: #FCEAEA;
+    --st-late-fg: #872020;
+    --st-completed-bg: #E4F0F7;
+    --st-completed-fg: #1A4B6E;
+    --st-cancelled-bg: #E9EFEC;
+    --st-cancelled-fg: #3B5249;
+}
 
-@theme {
-    --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-    --font-serif: 'Lora', ui-serif, Georgia, serif;
+* {
+    box-sizing: border-box;
+}
 
-    /* Token tạm Mộc Yên Spa (sẽ đồng bộ với _ref_ui/ hoặc MASTER.md ở P0-05) */
-    --color-spa-cream: #faf7f2;
-    --color-spa-sand: #f1ece4;
-    --color-spa-surface: #ffffff;
-    --color-spa-border: #ddd4c7;
-    --color-spa-ink: #23201c;
-    --color-spa-muted: #5c554c;
-    --color-spa-primary: #2d4a3e;
-    --color-spa-primary-hover: #233b31;
-    --color-spa-accent: #8a5332;
-    --color-spa-danger: #991b1b;
+html {
+    scroll-padding-top: env(safe-area-inset-top, 0px);
+}
+
+body {
+    margin: 0;
+    font-family: var(--font-body);
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+}
+
+.preview-canvas {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+}
+
+.theme-heading {
+    font-family: var(--font-heading);
+}
+
+.theme-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    transition: transform 160ms ease, border-color 160ms ease, opacity 180ms ease;
+}
+
+button.theme-card:hover,
+.slot-available:hover {
+    transform: translateY(-2px);
+}
+
+.theme-btn-primary {
+    background-color: var(--primary);
+    color: var(--on-primary);
+    border-radius: var(--radius-btn);
+    transition: opacity 150ms ease;
+}
+
+.theme-btn-primary:hover:not(:disabled) {
+    opacity: 0.9;
+}
+
+.theme-btn-outline {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-btn);
+    transition: background-color 150ms ease;
+}
+
+.theme-btn-outline:hover:not(:disabled) {
+    background-color: var(--elevated);
+}
+
+.focus-ring:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+.slot-available {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-btn);
+}
+
+.slot-available:hover {
+    border-color: var(--primary);
+    background-color: var(--elevated);
+}
+
+.slot-selected {
+    background-color: var(--primary);
+    color: var(--on-primary);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-btn);
+}
+
+.slot-held {
+    background-color: var(--slot-held-bg);
+    color: var(--muted);
+    border: 1.5px dashed var(--slot-held-border);
+    border-radius: var(--radius-btn);
+    cursor: not-allowed;
+}
+
+.slot-booked {
+    background-color: var(--slot-booked-bg);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-btn);
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+.badge-confirmed {
+    background: var(--st-confirmed-bg);
+    color: var(--st-confirmed-fg);
+}
+
+.badge-pending_payment {
+    background: var(--st-pending-bg);
+    color: var(--st-pending-fg);
+}
+
+.slots-reloading {
+    opacity: 0.42;
+    pointer-events: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    height: 4px;
+    width: 4px;
+}
+
+.no-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+}
+
+.modal-scrim {
+    background-color: rgba(9, 11, 16, 0.68);
+    backdrop-filter: blur(2px);
+}
+
+.fx-pop {
+    animation: pop 320ms ease-out;
+}
+
+.fx-in {
+    animation: rise 300ms ease-out backwards;
+}
+
+@keyframes pop {
+    45% {
+        transform: scale(1.035);
+    }
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+.slider {
+    position: relative;
+    display: grid;
+    overflow: hidden;
+    min-height: min(78vh, 620px);
+    color: #fff;
+    background: #102a1e;
+}
+
+.slide {
+    grid-area: 1 / 1;
+    position: relative;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 900ms ease, visibility 900ms;
+}
+
+.slide.is-active {
+    opacity: 1;
+    visibility: visible;
+}
+
+.slide-bg {
+    position: absolute;
+    inset: 0;
+}
+
+.bg-0 {
+    background: radial-gradient(circle at 72% 40%, #5f8f55 0, transparent 40%), radial-gradient(circle at 12% 88%, #2f6b4f 0, transparent 45%), #102a1e;
+}
+
+.bg-1 {
+    background: radial-gradient(circle at 22% 28%, #4f8a6a 0, transparent 44%), radial-gradient(circle at 86% 82%, #3f6b35 0, transparent 45%), #0e241c;
+}
+
+.bg-2 {
+    background: radial-gradient(circle at 62% 74%, #6c8f5a 0, transparent 46%), radial-gradient(circle at 10% 14%, #1f5a4a 0, transparent 45%), #13261a;
+}
+
+.is-active .slide-bg {
+    animation: zoom 6.5s ease-out both;
+}
+
+.slide-body {
+    position: relative;
+    padding: 3rem 4.5rem;
+    text-align: center;
+}
+
+.slide-title {
+    margin: 0 auto 1rem;
+    max-width: 18ch;
+    font-family: 'Lora', Georgia, serif;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.slide-text {
+    margin: 0 auto 2rem;
+    max-width: 46ch;
+    font-size: 1.1rem;
+    line-height: 1.6;
+}
+
+.slide-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.slide-btn {
+    min-width: 180px;
+    padding: 0.8rem 1.5rem;
+    border: 2px solid #B7DDB0;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    transition: background-color 250ms, color 250ms;
+}
+
+.slide-btn:hover {
+    background: #B7DDB0;
+    color: #102a1e;
+}
+
+.slide-arrow {
+    position: absolute;
+    top: 50%;
+    translate: 0 -50%;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 1.8rem;
+    line-height: 1;
+    color: #fff;
+}
+
+.slide-arrow:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.slide-arrow.prev {
+    left: 12px;
+}
+
+.slide-arrow.next {
+    right: 12px;
+}
+
+.slide-dots {
+    position: absolute;
+    bottom: 28px;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.slide-dots button {
+    width: 34px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.4);
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.slide-dots button.is-active {
+    background: #fff;
+}
+
+.slider::after {
+    content: "";
+    position: absolute;
+    left: -5%;
+    right: -5%;
+    bottom: -34px;
+    height: 50px;
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    background: var(--bg);
+    pointer-events: none;
+}
+
+.slider-intro .is-active .slide-title {
+    animation: down 1s ease 150ms both;
+}
+
+.slider-intro .is-active .slide-text {
+    animation: up 1s ease 450ms both;
+}
+
+.slider-intro .is-active .slide-actions {
+    animation: up 1s ease 750ms both;
+}
+
+@media (max-width: 640px) {
+    .slide-body {
+        padding: 2.5rem 3.25rem;
+    }
+}
+
+@keyframes down {
+    from {
+        opacity: 0;
+        transform: translateY(-40px);
+    }
+}
+
+@keyframes up {
+    from {
+        opacity: 0;
+        transform: translateY(40px);
+    }
+}
+
+@keyframes zoom {
+    from {
+        transform: scale(1.15);
+    }
+}
+
+[data-theme="spa"] .brand-mark {
+    width: 76px;
+    height: 76px;
+    background: transparent !important;
+}
+
+.brand-mark .seal {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .preview-canvas * {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    button.theme-card:hover,
+    .slot-available:hover {
+        transform: none;
+    }
 }

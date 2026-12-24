@@ -3,7 +3,7 @@ import './bootstrap';
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 
-const appName = 'Mộc Yên Spa';
+const appName = 'Mộc Nhiên Spa';
 
 createInertiaApp({
     title: (title) => (title ? `${title} — ${appName}` : appName),
