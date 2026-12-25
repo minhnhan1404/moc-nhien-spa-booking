@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'payments' => [
+        'mock_webhook_secret' => env('MOCK_WEBHOOK_SECRET'),
+    ],
+
 ];

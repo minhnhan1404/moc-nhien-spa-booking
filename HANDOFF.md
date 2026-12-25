@@ -1,43 +1,33 @@
 # HANDOFF — Mộc Nhiên Spa Booking System
 
 - **Cập nhật:** 25/12/2026
-- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · HEAD `594f775` (chỉ các thay đổi P4-01, P4-02 và `HandleInertiaRequests.php` chưa commit)
+- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · HEAD `d5b0159` (chỉ các file **P4-03** bên dưới chưa commit)
 - **Môi trường:** Laragon (`http://booking-system.test` → 200), MySQL 8 **InnoDB** (`booking_system`), PHP 8.2.12, Laravel 12, React 19, Inertia.js
 
-## Đã hoàn tất trong lượt này
+## Đã hoàn tất (đã commit tại `d5b0159`)
+- UI Mộc Nhiên Spa, Seeder, `Home.jsx` nối MySQL thật (Partial Reload `only: ['slots']`).
+- **P3:** `BookingStatus`, 5 bảng cốt lõi InnoDB, `CreateBookingAction` (`DB::transaction` + `lockForUpdate` trên `staff_profiles`).
+- **P4-01 & P4-02:** `PaymentType`, `PaymentStatus`, `payments` append-only (`UNIQUE idempotency_key`), `cancellation_policies`, `PaymentGateway` + `MockPaymentGateway`, `PayBookingDepositAction`, `BookingCheckoutController` (Signed URL), `CountdownTimer.jsx`, `Checkout.jsx`.
 
-### Phần 1 — Rà soát trước P4
-1. Đã đổi `APP_NAME="Mộc Yên Spa"` → `"Mộc Nhiên Spa"` trong `.env` (không commit) và `app/Http/Middleware/HandleInertiaRequests.php`.
-2. Đã xác nhận `php artisan test` giữ đủ `CreateBookingActionTest.php` và `BookingPageTest.php` và đều **PASS**.
-3. Đã kiểm tra `SHOW COLUMNS FROM bookings` trên MySQL 8: có đủ `customer_name` (`varchar(255)`), `customer_phone` (`varchar(32)`), `customer_email` (`varchar(255) NULL`), `deposit_amount` (`int unsigned`), `id` (`bigint unsigned PRI`).
-   - **Ghi nhận:** Logic sinh slot/timezone hiện đang nằm trong `BookingController::buildSlots()`, chưa tách sang `AvailabilityService`.
-
-### Phần 2 — P4-01 & P4-02 (TDD RED → GREEN)
-- **P4-01:**
-  - `app/Enums/PaymentType.php` (`deposit`, `refund`), `app/Enums/PaymentStatus.php` (`pending`, `succeeded`, `failed`).
-  - Xác nhận `app/Enums/BookingStatus.php` đã đủ `pending_payment`, `confirmed`, `expired`, `late_payment_review`.
-  - `database/migrations/2026_12_25_000002_create_payments_and_cancellation_policies_tables.php` (InnoDB, `payments` append-only có `UNIQUE idempotency_key`, khớp FK `bigint unsigned` và `amount` `int unsigned` với `bookings.deposit_amount`; `cancellation_policies` cấu hình ≥24h hoàn 100%, 6h–24h hoàn 50%, <6h hoàn 0%, đổi lịch 1 lần trước ≥12h).
-  - Đã chạy `php artisan migrate --force` (xác nhận cả 2 bảng `ENGINE=InnoDB`) và `php artisan db:seed --force` (seed policy mặc định idempotent trong `DatabaseSeeder.php`).
-  - `app/Models/Payment.php`, `app/Models/CancellationPolicy.php` + quan hệ trên `Booking.php` (`payments()`) và `Business.php` (`cancellationPolicies()`).
-- **P4-02:**
-  - `app/Contracts/PaymentGateway.php` + `app/Services/Payments/MockPaymentGateway.php` (gắn `// shortcut: Mock payment driver cho P4-02, thay bang PayOS/VNPay sandbox sau`), bind trong `app/Providers/AppServiceProvider.php`.
-  - `app/Actions/Payment/PayBookingDepositAction.php`: `DB::transaction()` + `lockForUpdate()` trên `bookings`, kiểm tra `idempotency_key` chống ghi trùng, luôn lấy `$booking->deposit_amount` từ server, kiểm tra `status === pending_payment` và `hold_expires_at > now('UTC')`, ghi `payments` append-only + `booking_status_logs` khi chuyển `confirmed`.
-  - `app/Http/Controllers/BookingCheckoutController.php` + routes `GET /bookings/{booking:booking_code}/checkout` & `POST /bookings/{booking:booking_code}/pay` đều gắn middleware `signed` (chống IDOR).
-  - `app/Http/Controllers/BookingController.php`: `POST /bookings` redirect sang Signed URL checkout.
-  - `resources/js/Components/Booking/CountdownTimer.jsx` (có cleanup `clearInterval`) và `resources/js/Pages/Booking/Checkout.jsx` (khóa nút khi `processing`/`expired`, tóm tắt đơn, chính sách hủy, hiển thị lỗi/xác nhận rõ ràng).
-  - `tests/Feature/BookingCheckoutTest.php`: bao phủ 7 kịch bản (TDD RED → GREEN).
+## Mới xong ở lượt này — P4-03 (chưa commit)
+- `.env.example` (`MOCK_WEBHOOK_SECRET=` placeholder), `config/services.php` (`services.payments.mock_webhook_secret`); đã ghi giá trị test local vào `.env` (không commit).
+- `bootstrap/app.php`: đăng ký `api: __DIR__.'/../routes/api.php'` (giữ nguyên CSRF trên web routes).
+- `routes/api.php`: `POST /api/webhooks/payments/mock` (`throttle:60,1`).
+- `app/Http/Controllers/PaymentWebhookController.php`: xác thực HMAC-SHA256 `X-Webhook-Signature` bằng `hash_hmac` + `hash_equals`, validate chặt payload, gắn `// shortcut: Mock webhook parser cho P4-03, thay bang PayOS/VNPay webhook verify sau`.
+- `app/Actions/Payment/ProcessPaymentWebhookAction.php`: đọc trước `staff_profile_id`, khóa đúng thứ tự `staff_profiles` → `bookings` bằng `lockForUpdate()` (chống AB-BA deadlock), check `idempotency_key`, check `amount === deposit_amount` (ghi `Log::warning` không chứa secret/chữ ký, trả 422), xử lý `confirmed` / `late_payment_review` / `recovered_from_late_payment` có tính buffer và loại trừ chính booking đó.
+- `tests/Feature/PaymentWebhookTest.php`: 6 kịch bản (TDD RED → GREEN).
+- Không động tới `buildSlots` hay `Home.jsx`.
 
 ## Trạng thái kiểm thử & Build
-- `php artisan test`: **13 passed (74 assertions)** (2.28s)
-- `npm run build`: **PASS** (2.34s)
-- `php artisan view:clear`: **PASS**
+- `php artisan test`: **19 passed (100 assertions)** (2.30s)
+- `npm run build`: **PASS** (2.53s)
 
 ## Chưa kiểm chứng / Lưu ý
-- Chưa verify trực quan luồng `Home → POST /bookings → Checkout → Pay` trên Chrome DevTools (do remote debugging chưa bật).
-- `Home.jsx` vẫn còn nhánh `flash?.booking` cũ (không hại, có thể dọn gọn ở lượt sau nếu không dùng nữa).
-- Toàn bộ thay đổi P2-03, P3, P4-01, P4-02 chưa commit (theo đúng yêu cầu không tự commit).
+- Chưa test gửi đồng thời 2 webhook khác `event_id` cùng lúc trên MySQL 8 InnoDB (mới verify trên SQLite `:memory:` và logic locking đúng thứ tự).
+- Chưa verify trực quan bằng Chrome DevTools (remote debugging chưa bật).
+- Thay đổi **P4-03** đang chờ bạn kiểm tra và commit (`.env` không bị track).
 
 ## Bước tiếp theo
-1. Kiểm tra trực quan trên `http://booking-system.test` (tạo đơn → tự redirect Signed URL Checkout → thanh toán Mock → xác nhận `confirmed`).
-2. Tiếp tục **P4-03** (Webhook thanh toán idempotent + xử lý cờ `late_payment_review`), **P4-04** (`CancelBookingAction`, `CancellationPolicyService`, `IssueRefundAction`, modal hủy), **P4-05** (`RescheduleBookingAction` nguyên tử).
-3. Tách `BookingController::buildSlots()` sang `app/Services/AvailabilityService.php` khi mở rộng thêm lịch làm việc/time_off.
+1. Commit các thay đổi **P4-03** lên `main`.
+2. Triển khai **P4-04** (`CancellationPolicyService`, `CancelBookingAction`, `IssueRefundAction`, Modal hủy đặt lịch) và **P4-05** (`RescheduleBookingAction` nguyên tử).
+3. Tách `BookingController::buildSlots()` sang `app/Services/AvailabilityService.php`.
