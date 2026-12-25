@@ -9,6 +9,7 @@ use App\Models\Business;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -124,7 +125,13 @@ class BookingController extends Controller
             return back()->withErrors(['start_at_utc' => $e->getMessage()]);
         }
 
-        return back()->with('booking', [
+        $checkoutUrl = URL::temporarySignedRoute(
+            'bookings.checkout',
+            now('UTC')->addMinutes(CreateBookingAction::HOLD_MINUTES + 5),
+            ['booking' => $booking->booking_code]
+        );
+
+        return redirect()->to($checkoutUrl)->with('booking', [
             'id' => $booking->id,
             'booking_code' => $booking->booking_code,
             'status' => $booking->status->value,

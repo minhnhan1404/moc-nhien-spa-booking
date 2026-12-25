@@ -28,4 +28,9 @@ class Business extends Model
     {
         return $this->hasMany(Booking::class);
     }
+
+    public function cancellationPolicies(): HasMany
+    {
+        return $this->hasMany(CancellationPolicy::class);
+    }
 }

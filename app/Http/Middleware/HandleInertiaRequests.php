@@ -31,10 +31,10 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'appName' => 'Mộc Yên Spa',
+            'appName' => 'Mộc Nhiên Spa',
             'business' => [
                 // shortcut: cấu hình tạm cho P0-04; chuyển sang đọc bảng businesses ở P1-02
-                'name' => 'Mộc Yên Spa',
+                'name' => 'Mộc Nhiên Spa',
                 'timezone' => 'Asia/Ho_Chi_Minh',
                 'currency' => 'VND',
             ],

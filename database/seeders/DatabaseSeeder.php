@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Business;
+use App\Models\CancellationPolicy;
 use App\Models\Service;
 use App\Models\StaffProfile;
 use Illuminate\Database\Seeder;
@@ -67,5 +68,19 @@ class DatabaseSeeder extends Seeder
                 array_merge($service, ['is_active' => true])
             );
         }
+
+        CancellationPolicy::query()->updateOrCreate(
+            ['business_id' => $business->id, 'name' => 'Chính sách hủy mặc định'],
+            [
+                'full_refund_hours_before' => 24,
+                'full_refund_percent' => 100,
+                'partial_refund_hours_before' => 6,
+                'partial_refund_percent' => 50,
+                'late_cancel_refund_percent' => 0,
+                'max_reschedules' => 1,
+                'reschedule_hours_before' => 12,
+                'is_default' => true,
+            ]
+        );
     }
 }
