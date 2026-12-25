@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Booking\CancelBookingAction;
 use App\Actions\Payment\PayBookingDepositAction;
+use App\Enums\BookingStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\PaymentType;
 use App\Models\Booking;
 use App\Models\CancellationPolicy;
+use App\Services\CancellationPolicyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -15,7 +20,7 @@ use RuntimeException;
 
 class BookingCheckoutController extends Controller
 {
-    public function show(Booking $booking): Response
+    public function show(Booking $booking, CancellationPolicyService $policyService): Response
     {
         $booking->load(['business', 'service', 'staffProfile']);
 
@@ -34,7 +39,31 @@ class BookingCheckoutController extends Controller
             ['booking' => $booking->booking_code]
         );
 
-        $latestPayment = $booking->payments()->latest('id')->first();
+        $cancelUrl = URL::temporarySignedRoute(
+            'bookings.cancel',
+            now('UTC')->addMinutes(30),
+            ['booking' => $booking->booking_code]
+        );
+
+        $paidDepositAmount = (int) $booking->payments()
+            ->where('type', PaymentType::Deposit->value)
+            ->where('status', PaymentStatus::Succeeded->value)
+            ->sum('amount');
+
+        $refundedAmount = (int) $booking->payments()
+            ->where('type', PaymentType::Refund->value)
+            ->where('status', PaymentStatus::Succeeded->value)
+            ->sum('amount');
+
+        $latestPayment = $booking->payments()
+            ->where('type', PaymentType::Deposit->value)
+            ->latest('id')
+            ->first();
+
+        $canCancel = in_array($booking->status, [BookingStatus::PendingPayment, BookingStatus::Confirmed], true);
+        $cancellationPreview = $canCancel
+            ? $policyService->evaluate($booking, max(0, $paidDepositAmount - $refundedAmount))
+            : null;
 
         return Inertia::render('Booking/Checkout', [
             'booking' => [
@@ -71,7 +100,11 @@ class BookingCheckoutController extends Controller
                 'status' => $latestPayment->status->value,
                 'paid_at_utc' => $latestPayment->paid_at_utc?->toIso8601String(),
             ] : null,
+            'paidDepositAmount' => $paidDepositAmount,
+            'refundedAmount' => $refundedAmount,
+            'cancellationPreview' => $cancellationPreview,
             'payUrl' => $payUrl,
+            'cancelUrl' => $cancelUrl,
             'idempotencyKey' => (string) Str::uuid(),
         ]);
     }
@@ -95,5 +128,31 @@ class BookingCheckoutController extends Controller
         );
 
         return redirect()->to($checkoutUrl)->with('success', "Đã thanh toán cọc thành công ({$payment->gateway_ref}).");
+    }
+
+    public function cancel(Request $request, Booking $booking, CancelBookingAction $action): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $result = $action->execute($booking->booking_code, $validated['reason'] ?? null);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['cancellation' => $e->getMessage()]);
+        }
+
+        $checkoutUrl = URL::temporarySignedRoute(
+            'bookings.checkout',
+            now('UTC')->addMinutes(30),
+            ['booking' => $booking->booking_code]
+        );
+
+        $refundFormatted = number_format($result['refund_amount'], 0, ',', '.');
+        $message = $result['refund_amount'] > 0
+            ? "Đã hủy lịch hẹn. Số tiền hoàn cọc: {$refundFormatted}đ ({$result['refund_percent']}%)."
+            : 'Đã hủy lịch hẹn thành công (không phát sinh hoàn cọc).';
+
+        return redirect()->to($checkoutUrl)->with('success', $message);
     }
 }

@@ -13,6 +13,9 @@ Route::get('/bookings/{booking:booking_code}/checkout', [BookingCheckoutControll
 Route::post('/bookings/{booking:booking_code}/pay', [BookingCheckoutController::class, 'pay'])
     ->middleware('signed')
     ->name('bookings.pay');
+Route::post('/bookings/{booking:booking_code}/cancel', [BookingCheckoutController::class, 'cancel'])
+    ->middleware('signed')
+    ->name('bookings.cancel');
 
 // shortcut: route xem trước AdminLayout ở P0-04; bắt buộc gắn auth + role middleware ở P1-01
 Route::get('/admin', function () {

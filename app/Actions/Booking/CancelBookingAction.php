@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Actions\Booking;
+
+use App\Actions\Payment\IssueRefundAction;
+use App\Enums\BookingStatus;
+use App\Models\Booking;
+use App\Models\StaffProfile;
+use App\Services\CancellationPolicyService;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+class CancelBookingAction
+{
+    public function __construct(
+        private readonly CancellationPolicyService $policyService,
+        private readonly IssueRefundAction $issueRefundAction,
+    ) {}
+
+    /**
+     * @return array{booking: Booking, refund_amount: int, refund_percent: int, rule_label: string}
+     */
+    public function execute(string $bookingCode, ?string $reason = null, ?int $changedBy = null): array
+    {
+        // Read staff_profile_id outside transaction to lock staff_profiles -> bookings canonically.
+        $lookup = Booking::query()
+            ->where('booking_code', $bookingCode)
+            ->firstOrFail(['id', 'staff_profile_id']);
+
+        return DB::transaction(function () use ($lookup, $reason, $changedBy): array {
+            StaffProfile::query()
+                ->whereKey($lookup->staff_profile_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $booking = Booking::query()
+                ->whereKey($lookup->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($booking->status, [BookingStatus::PendingPayment, BookingStatus::Confirmed], true)) {
+                throw new RuntimeException("Không thể hủy đơn ở trạng thái {$booking->status->value}.");
+            }
+
+            $fromStatus = $booking->status;
+            $refundableBalance = $fromStatus === BookingStatus::Confirmed
+                ? $this->issueRefundAction->refundableBalance($booking)
+                : 0;
+
+            $evaluation = $this->policyService->evaluate($booking, $refundableBalance);
+            $refundAmount = $fromStatus === BookingStatus::Confirmed ? $evaluation['refund_amount'] : 0;
+
+            if ($refundAmount > 0) {
+                $this->issueRefundAction->execute(
+                    $booking,
+                    $refundAmount,
+                    "refund:{$booking->booking_code}",
+                    $reason
+                );
+            }
+
+            $booking->update([
+                'status' => BookingStatus::Cancelled,
+                'hold_expires_at' => null,
+            ]);
+
+            $logReason = trim(($reason ? "{$reason} · " : '') . "Hoàn cọc: {$refundAmount}đ ({$evaluation['refund_percent']}%)");
+            $booking->statusLogs()->create([
+                'from_status' => $fromStatus->value,
+                'to_status' => BookingStatus::Cancelled->value,
+                'reason' => $logReason,
+                'changed_by' => $changedBy,
+            ]);
+
+            return [
+                'booking' => $booking->fresh(),
+                'refund_amount' => $refundAmount,
+                'refund_percent' => $evaluation['refund_percent'],
+                'rule_label' => $evaluation['rule_label'],
+            ];
+        });
+    }
+}

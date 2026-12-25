@@ -2,13 +2,18 @@ import { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import CountdownTimer from '@/Components/Booking/CountdownTimer';
+import CancelBookingModal from '@/Components/Booking/CancelBookingModal';
 import { formatVND } from '@/data/mockBooking';
 
 export default function Checkout({
     booking,
     policy,
     payment,
+    paidDepositAmount = 0,
+    refundedAmount = 0,
+    cancellationPreview = null,
     payUrl,
+    cancelUrl,
     idempotencyKey,
     flash,
 }) {
@@ -16,6 +21,7 @@ export default function Checkout({
         booking.status === 'pending_payment' &&
             (!booking.hold_expires_at || new Date(booking.hold_expires_at).getTime() <= Date.now())
     );
+    const [cancelModalOpen, setCancelModalOpen] = useState(false);
 
     const form = useForm({
         idempotency_key: idempotencyKey,
@@ -23,6 +29,8 @@ export default function Checkout({
 
     const isConfirmed = booking.status === 'confirmed';
     const isPending = booking.status === 'pending_payment';
+    const isCancelled = booking.status === 'cancelled';
+    const canCancel = isPending || isConfirmed;
 
     const handlePay = (e) => {
         e.preventDefault();
@@ -46,7 +54,11 @@ export default function Checkout({
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div>
                         <h1 className="theme-heading text-xl sm:text-2xl font-bold">
-                            {isConfirmed ? 'Đã xác nhận đặt lịch' : 'Thanh toán tiền cọc'}
+                            {isConfirmed
+                                ? 'Đã xác nhận đặt lịch'
+                                : isCancelled
+                                  ? 'Lịch hẹn đã được hủy'
+                                  : 'Thanh toán tiền cọc'}
                         </h1>
                         <p className="text-xs font-mono mt-1" style={{ color: 'var(--muted)' }}>
                             Mã đơn: {booking.booking_code}
@@ -78,6 +90,14 @@ export default function Checkout({
                         <p className="text-xs">
                             Mã giao dịch: <code>{payment.gateway_ref}</code> ({payment.provider}) · Số tiền:{' '}
                             <strong>{formatVND(payment.amount)}</strong>
+                        </p>
+                    </div>
+                ) : isCancelled ? (
+                    <div className="rounded-lg p-4 text-sm badge-cancelled space-y-1">
+                        <div className="font-semibold">Đơn đã chuyển sang trạng thái cancelled</div>
+                        <p className="text-xs">
+                            Đã thu cọc: <strong>{formatVND(paidDepositAmount)}</strong> · Đã hoàn cọc:{' '}
+                            <strong>{formatVND(refundedAmount)}</strong>
                         </p>
                     </div>
                 ) : isPending ? (
@@ -193,8 +213,28 @@ export default function Checkout({
                             </p>
                         </form>
                     )}
+
+                    {canCancel && (
+                        <div className="pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
+                            <button
+                                type="button"
+                                onClick={() => setCancelModalOpen(true)}
+                                className="theme-btn-outline focus-ring w-full py-2.5 px-4 text-sm font-semibold"
+                            >
+                                Hủy lịch hẹn
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
+
+            <CancelBookingModal
+                open={cancelModalOpen}
+                onClose={() => setCancelModalOpen(false)}
+                cancelUrl={cancelUrl}
+                bookingCode={booking.booking_code}
+                preview={cancellationPreview}
+            />
         </PublicLayout>
     );
 }
