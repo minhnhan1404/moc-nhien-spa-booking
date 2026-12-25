@@ -65,4 +65,101 @@ class BookingPageTest extends TestCase
         $dup->assertSessionHasErrors('start_at_utc');
         $this->assertSame(1, Booking::query()->count());
     }
+
+    public function test_invalid_customer_phone_values_are_rejected(): void
+    {
+        $this->seed();
+        $service = Service::query()->firstOrFail();
+        $staff = StaffProfile::query()->firstOrFail();
+        $baseStart = CarbonImmutable::now('UTC')->addDay()->setTime(7, 0, 0);
+
+        $invalidPhones = [
+            'a',
+            '12345',
+            '090123456a',
+            '   ',
+            '0000000000',
+            str_repeat('9', 33),
+            ['0901234567'],
+        ];
+
+        foreach ($invalidPhones as $i => $phone) {
+            $response = $this->post('/bookings', [
+                'service_id' => $service->id,
+                'staff_profile_id' => $staff->id,
+                'start_at_utc' => $baseStart->addHours($i)->toIso8601String(),
+                'customer_name' => 'Khách Lỗi',
+                'customer_phone' => $phone,
+            ]);
+
+            $response->assertSessionHasErrors('customer_phone');
+        }
+
+        $this->assertSame(0, Booking::query()->count());
+    }
+
+    public function test_valid_customer_phone_formats_are_accepted(): void
+    {
+        $this->seed();
+        $service = Service::query()->firstOrFail();
+        $staff = StaffProfile::query()->firstOrFail();
+        $baseStart = CarbonImmutable::now('UTC')->addDays(2)->setTime(1, 0, 0);
+
+        $validPhones = [
+            '0901234567',
+            '090 123 4567',
+            '+84 901 234 567',
+            '02838221234',
+        ];
+
+        foreach ($validPhones as $i => $phone) {
+            $response = $this->post('/bookings', [
+                'service_id' => $service->id,
+                'staff_profile_id' => $staff->id,
+                'start_at_utc' => $baseStart->addHours($i * 2)->toIso8601String(),
+                'customer_name' => "Khách {$i}",
+                'customer_phone' => $phone,
+            ]);
+
+            $response->assertSessionDoesntHaveErrors('customer_phone');
+            $response->assertRedirect();
+        }
+
+        $this->assertSame(count($validPhones), Booking::query()->count());
+    }
+
+    public function test_customer_email_accepts_non_gmail_and_nullable_but_rejects_invalid(): void
+    {
+        $this->seed();
+        $service = Service::query()->firstOrFail();
+        $staff = StaffProfile::query()->firstOrFail();
+        $baseStart = CarbonImmutable::now('UTC')->addDays(3)->setTime(1, 0, 0);
+
+        foreach (['khach@yahoo.com', 'khach@congty.vn', '', null] as $i => $email) {
+            $response = $this->post('/bookings', [
+                'service_id' => $service->id,
+                'staff_profile_id' => $staff->id,
+                'start_at_utc' => $baseStart->addHours($i * 2)->toIso8601String(),
+                'customer_name' => "Khách Email {$i}",
+                'customer_phone' => '0901234567',
+                'customer_email' => $email,
+            ]);
+
+            $response->assertSessionDoesntHaveErrors('customer_email');
+            $response->assertRedirect();
+        }
+
+        foreach (['khong-phai-email', 'a@b'] as $i => $email) {
+            $response = $this->post('/bookings', [
+                'service_id' => $service->id,
+                'staff_profile_id' => $staff->id,
+                'start_at_utc' => $baseStart->addDays(1)->addHours($i * 2)->toIso8601String(),
+                'customer_name' => "Khách Email Lỗi {$i}",
+                'customer_phone' => '0901234567',
+                'customer_email' => $email,
+            ]);
+
+            $response->assertSessionHasErrors('customer_email');
+        }
+    }
 }

@@ -8,14 +8,6 @@ import {
     formatVND,
 } from '@/data/mockBooking';
 
-const formatCountdown = (sec) =>
-    `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-
-const secondsRemaining = (isoString) => {
-    if (!isoString) return 0;
-    return Math.max(0, Math.floor((new Date(isoString).getTime() - Date.now()) / 1000));
-};
-
 export default function Home({
     business,
     services = [],
@@ -25,13 +17,10 @@ export default function Home({
     selectedServiceId,
     selectedStaffId,
     slots = [],
-    flash,
 }) {
     const [selectedSlotUtc, setSelectedSlotUtc] = useState(null);
     const [slotsReloading, setSlotsReloading] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
-    const [createdBooking, setCreatedBooking] = useState(null);
-    const [countdown, setCountdown] = useState(0);
     const [toast, setToast] = useState(null);
 
     const form = useForm({
@@ -58,23 +47,6 @@ export default function Home({
         return () => window.clearTimeout(t);
     }, [toast]);
 
-    useEffect(() => {
-        if (flash?.booking) {
-            setCreatedBooking(flash.booking);
-            setCountdown(secondsRemaining(flash.booking.hold_expires_at));
-            setCheckoutOpen(true);
-            setToast(`Đã giữ chỗ thành công: ${flash.booking.booking_code}`);
-        }
-    }, [flash?.booking]);
-
-    useEffect(() => {
-        if (!checkoutOpen || !createdBooking?.hold_expires_at) return undefined;
-        const timer = window.setInterval(() => {
-            setCountdown(secondsRemaining(createdBooking.hold_expires_at));
-        }, 1000);
-        return () => window.clearInterval(timer);
-    }, [checkoutOpen, createdBooking?.hold_expires_at]);
-
     const reloadSlots = (nextParams) => {
         setSlotsReloading(true);
         router.get(
@@ -99,7 +71,6 @@ export default function Home({
             setToast('Vui lòng chọn một khung giờ còn trống.');
             return;
         }
-        setCreatedBooking(null);
         form.clearErrors();
         form.setData({
             ...form.data,
@@ -114,14 +85,6 @@ export default function Home({
         e.preventDefault();
         form.post('/bookings', {
             preserveScroll: true,
-            preserveState: true,
-            onSuccess: (page) => {
-                const bk = page.props?.flash?.booking;
-                if (bk) {
-                    setCreatedBooking(bk);
-                    setCountdown(secondsRemaining(bk.hold_expires_at));
-                }
-            },
         });
     };
 
@@ -331,94 +294,89 @@ export default function Home({
             </div>
 
             {checkoutOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-scrim" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setCheckoutOpen(false)}>
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-scrim" role="dialog" aria-modal="true" aria-labelledby="booking-modal-title" onClick={(e) => e.target === e.currentTarget && setCheckoutOpen(false)}>
                     <div className="preview-canvas theme-card w-full max-w-lg p-5 sm:p-6">
                         <div className="flex items-start justify-between gap-3 border-b pb-3 mb-4" style={{ borderColor: 'var(--border)' }}>
                             <div>
-                                <h2 className="theme-heading text-lg font-bold">{createdBooking ? 'Đang giữ chỗ tạm thời' : 'Thông tin đặt lịch'}</h2>
-                                {createdBooking && (
-                                    <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--muted)' }}>
-                                        Mã đặt lịch: {createdBooking.booking_code}
-                                    </p>
-                                )}
+                                <h2 id="booking-modal-title" className="theme-heading text-lg font-bold">Thông tin đặt lịch</h2>
                             </div>
                             <button type="button" onClick={() => setCheckoutOpen(false)} className="focus-ring px-2 py-1 text-lg" aria-label="Đóng">×</button>
                         </div>
 
-                        {createdBooking ? (
-                            <>
-                                <div className="rounded-lg p-3.5 mb-4 flex items-center justify-between gap-3 badge-pending_payment">
-                                    <span className="text-xs sm:text-sm font-medium">Thời gian giữ chỗ còn lại</span>
-                                    <span className="font-mono text-base font-bold tabular-nums">{formatCountdown(countdown)}</span>
-                                </div>
-                                <dl className="space-y-2 text-sm mb-5">
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Cửa hàng</dt><dd className="font-medium">{business.name}</dd></div>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Chuyên viên</dt><dd className="font-medium">{staff.name}</dd></div>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Trạng thái</dt><dd className="font-mono text-xs">{createdBooking.status}</dd></div>
-                                    <div className="flex justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}><dt className="font-semibold">Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(createdBooking.deposit_amount)}</dd></div>
-                                </dl>
-                                <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-primary focus-ring w-full py-2.5 px-4 text-sm font-semibold">Hoàn tất</button>
-                            </>
-                        ) : (
-                            <form onSubmit={submitBooking} className="space-y-3.5">
-                                {form.errors.start_at_utc && (
-                                    <div className="rounded-lg p-3 text-xs font-medium badge-cancelled">{form.errors.start_at_utc}</div>
+                        <form onSubmit={submitBooking} noValidate className="space-y-3.5">
+                            {form.errors.start_at_utc && (
+                                <div role="alert" className="rounded-lg p-3 text-xs font-medium badge-cancelled">{form.errors.start_at_utc}</div>
+                            )}
+                            <div>
+                                <label htmlFor="customer_name" className="block text-xs font-semibold mb-1">Họ và tên *</label>
+                                <input
+                                    id="customer_name"
+                                    type="text"
+                                    aria-invalid={Boolean(form.errors.customer_name)}
+                                    aria-describedby={form.errors.customer_name ? 'customer_name_error' : undefined}
+                                    value={form.data.customer_name}
+                                    onChange={(e) => form.setData('customer_name', e.target.value)}
+                                    className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                    style={{ borderColor: form.errors.customer_name ? '#dc2626' : 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                    placeholder="Nguyễn Minh Anh"
+                                />
+                                {form.errors.customer_name && (
+                                    <p id="customer_name_error" role="alert" className="text-xs text-red-700 font-medium mt-1">
+                                        {form.errors.customer_name}
+                                    </p>
                                 )}
-                                <div>
-                                    <label htmlFor="customer_name" className="block text-xs font-semibold mb-1">Họ và tên *</label>
-                                    <input
-                                        id="customer_name"
-                                        type="text"
-                                        required
-                                        value={form.data.customer_name}
-                                        onChange={(e) => form.setData('customer_name', e.target.value)}
-                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
-                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                                        placeholder="Nguyễn Minh Anh"
-                                    />
-                                    {form.errors.customer_name && <p className="text-xs text-red-600 mt-1">{form.errors.customer_name}</p>}
-                                </div>
-                                <div>
-                                    <label htmlFor="customer_phone" className="block text-xs font-semibold mb-1">Số điện thoại *</label>
-                                    <input
-                                        id="customer_phone"
-                                        type="tel"
-                                        required
-                                        value={form.data.customer_phone}
-                                        onChange={(e) => form.setData('customer_phone', e.target.value)}
-                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
-                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                                        placeholder="0901234567"
-                                    />
-                                    {form.errors.customer_phone && <p className="text-xs text-red-600 mt-1">{form.errors.customer_phone}</p>}
-                                </div>
-                                <div>
-                                    <label htmlFor="customer_email" className="block text-xs font-semibold mb-1">Email (tùy chọn)</label>
-                                    <input
-                                        id="customer_email"
-                                        type="email"
-                                        value={form.data.customer_email}
-                                        onChange={(e) => form.setData('customer_email', e.target.value)}
-                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
-                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
-                                        placeholder="minhanh@example.com"
-                                    />
-                                    {form.errors.customer_email && <p className="text-xs text-red-600 mt-1">{form.errors.customer_email}</p>}
-                                </div>
-                                <dl className="space-y-1.5 text-xs pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Thời gian</dt><dd className="font-medium tabular-nums">{dateObj.dow} {dateObj.day}, {effectiveSlot?.time}</dd></div>
-                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</dd></div>
-                                </dl>
-                                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-                                    <button type="submit" disabled={form.processing} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold disabled:opacity-60">
-                                        {form.processing ? 'Đang giữ chỗ...' : 'Xác nhận giữ chỗ →'}
-                                    </button>
-                                    <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-outline focus-ring py-2.5 px-4 text-sm font-semibold">Đóng</button>
-                                </div>
-                            </form>
-                        )}
+                            </div>
+                            <div>
+                                <label htmlFor="customer_phone" className="block text-xs font-semibold mb-1">Số điện thoại *</label>
+                                <input
+                                    id="customer_phone"
+                                    type="tel"
+                                    inputMode="tel"
+                                    aria-invalid={Boolean(form.errors.customer_phone)}
+                                    aria-describedby={form.errors.customer_phone ? 'customer_phone_error' : undefined}
+                                    value={form.data.customer_phone}
+                                    onChange={(e) => form.setData('customer_phone', e.target.value)}
+                                    className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                    style={{ borderColor: form.errors.customer_phone ? '#dc2626' : 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                    placeholder="0901234567"
+                                />
+                                {form.errors.customer_phone && (
+                                    <p id="customer_phone_error" role="alert" className="text-xs text-red-700 font-medium mt-1">
+                                        {form.errors.customer_phone}
+                                    </p>
+                                )}
+                            </div>
+                            <div>
+                                <label htmlFor="customer_email" className="block text-xs font-semibold mb-1">Email (tùy chọn)</label>
+                                <input
+                                    id="customer_email"
+                                    type="email"
+                                    aria-invalid={Boolean(form.errors.customer_email)}
+                                    aria-describedby={form.errors.customer_email ? 'customer_email_error' : undefined}
+                                    value={form.data.customer_email}
+                                    onChange={(e) => form.setData('customer_email', e.target.value)}
+                                    className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                    style={{ borderColor: form.errors.customer_email ? '#dc2626' : 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                    placeholder="ten@domain.com"
+                                />
+                                {form.errors.customer_email && (
+                                    <p id="customer_email_error" role="alert" className="text-xs text-red-700 font-medium mt-1">
+                                        {form.errors.customer_email}
+                                    </p>
+                                )}
+                            </div>
+                            <dl className="space-y-1.5 text-xs pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
+                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Thời gian</dt><dd className="font-medium tabular-nums">{dateObj.dow} {dateObj.day}, {effectiveSlot?.time}</dd></div>
+                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</dd></div>
+                            </dl>
+                            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                                <button type="submit" disabled={form.processing} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold disabled:opacity-60">
+                                    {form.processing ? 'Đang giữ chỗ...' : 'Xác nhận giữ chỗ →'}
+                                </button>
+                                <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-outline focus-ring py-2.5 px-4 text-sm font-semibold">Đóng</button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

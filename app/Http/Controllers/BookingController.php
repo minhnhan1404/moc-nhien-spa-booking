@@ -106,17 +106,30 @@ class BookingController extends Controller
 
     public function store(Request $request, CreateBookingAction $action): RedirectResponse
     {
+        $rawPhone = $request->input('customer_phone');
+        if (is_string($rawPhone) && mb_strlen($rawPhone) <= 32) {
+            $request->merge([
+                'customer_phone' => preg_replace('/[\s.\-()]+/', '', trim($rawPhone)),
+            ]);
+        }
+
         $validated = $request->validate([
             'service_id' => ['required', 'integer', 'exists:services,id'],
             'staff_profile_id' => ['required', 'integer', 'exists:staff_profiles,id'],
             'start_at_utc' => ['required', 'date'],
             'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:32'],
-            'customer_email' => ['nullable', 'email', 'max:190'],
+            'customer_phone' => ['required', 'string', 'max:32', 'regex:/^(0|\+84)[1-9][0-9]{8,9}$/'],
+            'customer_email' => ['nullable', 'string', 'max:255', 'email:rfc', 'regex:/^[^@\s]+@[^@\s]+\.[^@\s]+$/'],
         ], [
             'customer_name.required' => 'Vui lòng nhập họ tên.',
             'customer_phone.required' => 'Vui lòng nhập số điện thoại.',
-            'customer_email.email' => 'Email không hợp lệ.',
+            'customer_phone.string' => 'Số điện thoại không hợp lệ.',
+            'customer_phone.max' => 'Số điện thoại không được vượt quá 32 ký tự.',
+            'customer_phone.regex' => 'Số điện thoại không đúng định dạng Việt Nam (VD: 0901234567 hoặc +84901234567).',
+            'customer_email.string' => 'Email không hợp lệ.',
+            'customer_email.max' => 'Email không được vượt quá 255 ký tự.',
+            'customer_email.email' => 'Email không hợp lệ (VD: ten@domain.com).',
+            'customer_email.regex' => 'Email không hợp lệ (cần có tên miền đầy đủ, VD: ten@domain.com).',
         ]);
 
         try {
