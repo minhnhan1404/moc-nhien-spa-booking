@@ -1,41 +1,56 @@
-﻿import { useEffect, useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import HeroSlider from '@/Components/Booking/HeroSlider';
 import {
-    BUSINESS_MOCK,
-    SERVICES_MOCK,
-    STAFF_MOCK,
-    UPCOMING_DATES,
     computeDeposit,
     formatDepositLabel,
     formatVND,
-    getSlotsForDate,
 } from '@/data/mockBooking';
 
 const formatCountdown = (sec) =>
     `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
-export default function Home() {
-    const [selectedServiceIdx, setSelectedServiceIdx] = useState(0);
-    const [selectedStaffIdx, setSelectedStaffIdx] = useState(0);
-    const [selectedDateKey, setSelectedDateKey] = useState(UPCOMING_DATES[0].key);
-    const [selectedSlot, setSelectedSlot] = useState('14:00');
+const secondsRemaining = (isoString) => {
+    if (!isoString) return 0;
+    return Math.max(0, Math.floor((new Date(isoString).getTime() - Date.now()) / 1000));
+};
+
+export default function Home({
+    business,
+    services = [],
+    staffProfiles = [],
+    dates = [],
+    selectedDate,
+    selectedServiceId,
+    selectedStaffId,
+    slots = [],
+    flash,
+}) {
+    const [selectedSlotUtc, setSelectedSlotUtc] = useState(null);
     const [slotsReloading, setSlotsReloading] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
-    const [checkoutPaid, setCheckoutPaid] = useState(false);
-    const [countdown, setCountdown] = useState(899);
+    const [createdBooking, setCreatedBooking] = useState(null);
+    const [countdown, setCountdown] = useState(0);
     const [toast, setToast] = useState(null);
 
-    const service = SERVICES_MOCK[selectedServiceIdx] || SERVICES_MOCK[0];
-    const staff = STAFF_MOCK[selectedStaffIdx] || STAFF_MOCK[0];
-    const dateObj = UPCOMING_DATES.find((d) => d.key === selectedDateKey) || UPCOMING_DATES[0];
-    const slots = getSlotsForDate(selectedDateKey);
+    const form = useForm({
+        service_id: selectedServiceId ?? '',
+        staff_profile_id: selectedStaffId ?? '',
+        start_at_utc: '',
+        customer_name: '',
+        customer_phone: '',
+        customer_email: '',
+    });
+
+    const service = services.find((s) => s.id === selectedServiceId) || services[0];
+    const staff = staffProfiles.find((s) => s.id === selectedStaffId) || staffProfiles[0];
+    const dateObj = dates.find((d) => d.key === selectedDate) || dates[0];
     const effectiveSlot =
-        slots.find((s) => s.time === selectedSlot && s.status === 'available') ||
+        slots.find((s) => s.start_at_utc === selectedSlotUtc && s.status === 'available') ||
         slots.find((s) => s.status === 'available') ||
         slots[0];
-    const deposit = computeDeposit(service);
+    const deposit = service ? computeDeposit(service) : 0;
 
     useEffect(() => {
         if (!toast) return undefined;
@@ -44,29 +59,86 @@ export default function Home() {
     }, [toast]);
 
     useEffect(() => {
-        if (!checkoutOpen || checkoutPaid) return undefined;
+        if (flash?.booking) {
+            setCreatedBooking(flash.booking);
+            setCountdown(secondsRemaining(flash.booking.hold_expires_at));
+            setCheckoutOpen(true);
+            setToast(`Đã giữ chỗ thành công: ${flash.booking.booking_code}`);
+        }
+    }, [flash?.booking]);
+
+    useEffect(() => {
+        if (!checkoutOpen || !createdBooking?.hold_expires_at) return undefined;
         const timer = window.setInterval(() => {
-            setCountdown((s) => (s > 0 ? s - 1 : 0));
+            setCountdown(secondsRemaining(createdBooking.hold_expires_at));
         }, 1000);
         return () => window.clearInterval(timer);
-    }, [checkoutOpen, checkoutPaid]);
+    }, [checkoutOpen, createdBooking?.hold_expires_at]);
 
-    const handleDateChange = (key) => {
-        if (key === selectedDateKey) return;
-        setSelectedDateKey(key);
+    const reloadSlots = (nextParams) => {
         setSlotsReloading(true);
-        window.setTimeout(() => setSlotsReloading(false), 220);
+        router.get(
+            '/',
+            {
+                date: nextParams.date ?? selectedDate,
+                service_id: nextParams.service_id ?? selectedServiceId,
+                staff_id: nextParams.staff_id ?? selectedStaffId,
+            },
+            {
+                only: ['slots', 'selectedDate', 'selectedServiceId', 'selectedStaffId'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onFinish: () => setSlotsReloading(false),
+            }
+        );
     };
 
     const openCheckout = () => {
-        setCountdown(899);
-        setCheckoutPaid(false);
+        if (!service || !staff || !effectiveSlot || effectiveSlot.status !== 'available') {
+            setToast('Vui lòng chọn một khung giờ còn trống.');
+            return;
+        }
+        setCreatedBooking(null);
+        form.clearErrors();
+        form.setData({
+            ...form.data,
+            service_id: service.id,
+            staff_profile_id: staff.id,
+            start_at_utc: effectiveSlot.start_at_utc,
+        });
         setCheckoutOpen(true);
     };
 
+    const submitBooking = (e) => {
+        e.preventDefault();
+        form.post('/bookings', {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: (page) => {
+                const bk = page.props?.flash?.booking;
+                if (bk) {
+                    setCreatedBooking(bk);
+                    setCountdown(secondsRemaining(bk.hold_expires_at));
+                }
+            },
+        });
+    };
+
+    if (!business || !service || !staff || !dateObj) {
+        return (
+            <PublicLayout>
+                <Head title="Đặt lịch" />
+                <div className="max-w-3xl mx-auto px-4 py-16 text-center text-sm" style={{ color: 'var(--muted)' }}>
+                    Chưa có dữ liệu dịch vụ hoặc chuyên viên. Hãy chạy <code>php artisan db:seed</code>.
+                </div>
+            </PublicLayout>
+        );
+    }
+
     return (
         <PublicLayout onOpenLookup={() => setToast('Mô phỏng tra cứu lịch hẹn bằng mã booking_code.')}>
-            <Head title={`${BUSINESS_MOCK.name} — Đặt lịch`} />
+            <Head title={`${business.name} — Đặt lịch`} />
             <HeroSlider />
 
             <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
@@ -92,18 +164,18 @@ export default function Home() {
                         <section aria-labelledby="sec-services">
                             <div className="flex items-baseline justify-between mb-3">
                                 <h2 id="sec-services" className="theme-heading text-lg font-bold">1. Chọn gói dịch vụ</h2>
-                                <span className="text-xs" style={{ color: 'var(--muted)' }}>{SERVICES_MOCK.length} gói khả dụng</span>
+                                <span className="text-xs" style={{ color: 'var(--muted)' }}>{services.length} gói khả dụng</span>
                             </div>
                             <div className="space-y-3" role="radiogroup" aria-label="Danh sách dịch vụ">
-                                {SERVICES_MOCK.map((svc, idx) => {
-                                    const selected = idx === selectedServiceIdx;
+                                {services.map((svc) => {
+                                    const selected = svc.id === service.id;
                                     return (
                                         <button
                                             key={svc.id}
                                             type="button"
                                             role="radio"
                                             aria-checked={selected}
-                                            onClick={() => setSelectedServiceIdx(idx)}
+                                            onClick={() => svc.id !== service.id && reloadSlots({ service_id: svc.id })}
                                             className={`focus-ring w-full text-left theme-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${selected ? 'fx-pop' : ''}`}
                                             style={selected ? { border: '2px solid var(--primary)' } : undefined}
                                         >
@@ -132,14 +204,14 @@ export default function Home() {
 
                         <section aria-labelledby="sec-staff">
                             <h2 id="sec-staff" className="theme-heading text-lg font-bold mb-3">2. Chọn nhân viên / chuyên viên</h2>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                {STAFF_MOCK.map((st, idx) => {
-                                    const selected = idx === selectedStaffIdx;
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {staffProfiles.map((st) => {
+                                    const selected = st.id === staff.id;
                                     return (
                                         <button
                                             key={st.id}
                                             type="button"
-                                            onClick={() => setSelectedStaffIdx(idx)}
+                                            onClick={() => st.id !== staff.id && reloadSlots({ staff_id: st.id })}
                                             className={`focus-ring theme-card p-3 flex items-center gap-3 text-left ${selected ? 'fx-pop' : ''}`}
                                             style={selected ? { border: '2px solid var(--primary)', background: 'var(--elevated)' } : undefined}
                                         >
@@ -165,15 +237,15 @@ export default function Home() {
                             </div>
 
                             <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2" role="listbox" aria-label="Chọn ngày">
-                                {UPCOMING_DATES.map((d) => {
-                                    const active = d.key === selectedDateKey;
+                                {dates.map((d) => {
+                                    const active = d.key === selectedDate;
                                     return (
                                         <button
                                             key={d.key}
                                             type="button"
                                             role="option"
                                             aria-selected={active}
-                                            onClick={() => handleDateChange(d.key)}
+                                            onClick={() => d.key !== selectedDate && reloadSlots({ date: d.key })}
                                             className="focus-ring shrink-0 min-w-[78px] px-3 py-2.5 flex flex-col items-center gap-0.5 transition-colors"
                                             style={{ borderRadius: 'var(--radius-btn)', border: `1px solid ${active ? 'var(--primary)' : 'var(--border)'}`, background: active ? 'var(--primary)' : 'var(--surface)', color: active ? 'var(--on-primary)' : 'var(--text)' }}
                                         >
@@ -189,7 +261,7 @@ export default function Home() {
                                 {slots.map((s) => {
                                     if (s.status === 'held') {
                                         return (
-                                            <button key={s.time} type="button" disabled className="slot-held px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center">
+                                            <button key={s.start_at_utc} type="button" disabled className="slot-held px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center">
                                                 <span className="text-sm font-semibold tabular-nums">{s.time}</span>
                                                 <span className="text-[11px] font-medium">Đang giữ</span>
                                             </button>
@@ -197,18 +269,18 @@ export default function Home() {
                                     }
                                     if (s.status === 'booked') {
                                         return (
-                                            <button key={s.time} type="button" disabled className="slot-booked px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center">
+                                            <button key={s.start_at_utc} type="button" disabled className="slot-booked px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center">
                                                 <span className="text-sm font-semibold tabular-nums line-through">{s.time}</span>
                                                 <span className="text-[11px] font-medium">Đã kín</span>
                                             </button>
                                         );
                                     }
-                                    const isSelected = s.time === effectiveSlot?.time;
+                                    const isSelected = s.start_at_utc === effectiveSlot?.start_at_utc;
                                     return (
                                         <button
-                                            key={s.time}
+                                            key={s.start_at_utc}
                                             type="button"
-                                            onClick={() => setSelectedSlot(s.time)}
+                                            onClick={() => setSelectedSlotUtc(s.start_at_utc)}
                                             className={`focus-ring fx-in ${isSelected ? 'slot-selected fx-pop' : 'slot-available'} px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center transition-colors`}
                                             aria-pressed={isSelected}
                                         >
@@ -235,7 +307,7 @@ export default function Home() {
                                     <dt style={{ color: 'var(--muted)' }}>Ngày &amp; Giờ</dt>
                                     <dd className="font-semibold text-right tabular-nums">
                                         {dateObj.dow} {dateObj.day}, {effectiveSlot?.time}
-                                        <span className="block text-[11px] font-normal" style={{ color: 'var(--muted)' }}>GMT+7 · UTC: {effectiveSlot?.utc}</span>
+                                        <span className="block text-[11px] font-normal" style={{ color: 'var(--muted)' }}>{business.timezone} · UTC: {effectiveSlot?.utc}</span>
                                     </dd>
                                 </div>
                             </dl>
@@ -244,8 +316,13 @@ export default function Home() {
                                 <div className="flex justify-between items-baseline"><span className="font-semibold">Tiền cọc thanh toán ngay</span><span className="text-lg font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</span></div>
                                 <div className="flex justify-between text-xs" style={{ color: 'var(--muted)' }}><span>Thanh toán còn lại tại cửa hàng</span><span className="tabular-nums">{formatVND(service.price - deposit)}</span></div>
                             </div>
-                            <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--elevated)', color: 'var(--muted)' }}>{BUSINESS_MOCK.policy}</div>
-                            <button type="button" onClick={openCheckout} className="theme-btn-primary focus-ring w-full py-3 px-4 text-sm font-semibold">
+                            <div className="rounded-lg p-3 text-xs" style={{ background: 'var(--elevated)', color: 'var(--muted)' }}>{business.policy}</div>
+                            <button
+                                type="button"
+                                onClick={openCheckout}
+                                disabled={!effectiveSlot || effectiveSlot.status !== 'available'}
+                                className="theme-btn-primary focus-ring w-full py-3 px-4 text-sm font-semibold disabled:opacity-50"
+                            >
                                 Giữ chỗ &amp; Thanh toán cọc →
                             </button>
                         </div>
@@ -258,39 +335,90 @@ export default function Home() {
                     <div className="preview-canvas theme-card w-full max-w-lg p-5 sm:p-6">
                         <div className="flex items-start justify-between gap-3 border-b pb-3 mb-4" style={{ borderColor: 'var(--border)' }}>
                             <div>
-                                <h2 className="theme-heading text-lg font-bold">{checkoutPaid ? 'Đã xác nhận đặt cọc' : 'Đang giữ chỗ tạm thời'}</h2>
-                                <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--muted)' }}>Mã đặt lịch: BK-2412-8A4F</p>
+                                <h2 className="theme-heading text-lg font-bold">{createdBooking ? 'Đang giữ chỗ tạm thời' : 'Thông tin đặt lịch'}</h2>
+                                {createdBooking && (
+                                    <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--muted)' }}>
+                                        Mã đặt lịch: {createdBooking.booking_code}
+                                    </p>
+                                )}
                             </div>
                             <button type="button" onClick={() => setCheckoutOpen(false)} className="focus-ring px-2 py-1 text-lg" aria-label="Đóng">×</button>
                         </div>
-                        {checkoutPaid ? (
-                            <div className="rounded-lg p-4 mb-4 text-sm badge-confirmed">
-                                <div className="font-semibold">Thanh toán cọc thành công (Mock)</div>
-                                <p className="text-xs mt-1">Trạng thái booking chuyển sang <code>confirmed</code>.</p>
-                            </div>
+
+                        {createdBooking ? (
+                            <>
+                                <div className="rounded-lg p-3.5 mb-4 flex items-center justify-between gap-3 badge-pending_payment">
+                                    <span className="text-xs sm:text-sm font-medium">Thời gian giữ chỗ còn lại</span>
+                                    <span className="font-mono text-base font-bold tabular-nums">{formatCountdown(countdown)}</span>
+                                </div>
+                                <dl className="space-y-2 text-sm mb-5">
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Cửa hàng</dt><dd className="font-medium">{business.name}</dd></div>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Chuyên viên</dt><dd className="font-medium">{staff.name}</dd></div>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Trạng thái</dt><dd className="font-mono text-xs">{createdBooking.status}</dd></div>
+                                    <div className="flex justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}><dt className="font-semibold">Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(createdBooking.deposit_amount)}</dd></div>
+                                </dl>
+                                <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-primary focus-ring w-full py-2.5 px-4 text-sm font-semibold">Hoàn tất</button>
+                            </>
                         ) : (
-                            <div className="rounded-lg p-3.5 mb-4 flex items-center justify-between gap-3 badge-pending_payment">
-                                <span className="text-xs sm:text-sm font-medium">Thời gian giữ chỗ còn lại</span>
-                                <span className="font-mono text-base font-bold tabular-nums">{formatCountdown(countdown)}</span>
-                            </div>
+                            <form onSubmit={submitBooking} className="space-y-3.5">
+                                {form.errors.start_at_utc && (
+                                    <div className="rounded-lg p-3 text-xs font-medium badge-cancelled">{form.errors.start_at_utc}</div>
+                                )}
+                                <div>
+                                    <label htmlFor="customer_name" className="block text-xs font-semibold mb-1">Họ và tên *</label>
+                                    <input
+                                        id="customer_name"
+                                        type="text"
+                                        required
+                                        value={form.data.customer_name}
+                                        onChange={(e) => form.setData('customer_name', e.target.value)}
+                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                        placeholder="Nguyễn Minh Anh"
+                                    />
+                                    {form.errors.customer_name && <p className="text-xs text-red-600 mt-1">{form.errors.customer_name}</p>}
+                                </div>
+                                <div>
+                                    <label htmlFor="customer_phone" className="block text-xs font-semibold mb-1">Số điện thoại *</label>
+                                    <input
+                                        id="customer_phone"
+                                        type="tel"
+                                        required
+                                        value={form.data.customer_phone}
+                                        onChange={(e) => form.setData('customer_phone', e.target.value)}
+                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                        placeholder="0901234567"
+                                    />
+                                    {form.errors.customer_phone && <p className="text-xs text-red-600 mt-1">{form.errors.customer_phone}</p>}
+                                </div>
+                                <div>
+                                    <label htmlFor="customer_email" className="block text-xs font-semibold mb-1">Email (tùy chọn)</label>
+                                    <input
+                                        id="customer_email"
+                                        type="email"
+                                        value={form.data.customer_email}
+                                        onChange={(e) => form.setData('customer_email', e.target.value)}
+                                        className="w-full rounded-lg border px-3 py-2 text-sm focus-ring"
+                                        style={{ borderColor: 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                        placeholder="minhanh@example.com"
+                                    />
+                                    {form.errors.customer_email && <p className="text-xs text-red-600 mt-1">{form.errors.customer_email}</p>}
+                                </div>
+                                <dl className="space-y-1.5 text-xs pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Thời gian</dt><dd className="font-medium tabular-nums">{dateObj.dow} {dateObj.day}, {effectiveSlot?.time}</dd></div>
+                                    <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</dd></div>
+                                </dl>
+                                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                                    <button type="submit" disabled={form.processing} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold disabled:opacity-60">
+                                        {form.processing ? 'Đang giữ chỗ...' : 'Xác nhận giữ chỗ →'}
+                                    </button>
+                                    <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-outline focus-ring py-2.5 px-4 text-sm font-semibold">Đóng</button>
+                                </div>
+                            </form>
                         )}
-                        <dl className="space-y-2 text-sm mb-5">
-                            <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Cửa hàng</dt><dd className="font-medium">{BUSINESS_MOCK.name}</dd></div>
-                            <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
-                            <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Chuyên viên</dt><dd className="font-medium">{staff.name}</dd></div>
-                            <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Thời gian</dt><dd className="font-medium tabular-nums">{dateObj.dow} {dateObj.day}, {effectiveSlot?.time}</dd></div>
-                            <div className="flex justify-between pt-2 border-t" style={{ borderColor: 'var(--border)' }}><dt className="font-semibold">Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</dd></div>
-                        </dl>
-                        <div className="flex flex-col sm:flex-row gap-2.5">
-                            {checkoutPaid ? (
-                                <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold">Hoàn tất</button>
-                            ) : (
-                                <>
-                                    <button type="button" onClick={() => setCheckoutPaid(true)} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold">Xác nhận cọc thành công (Mock)</button>
-                                    <button type="button" onClick={() => setCheckoutOpen(false)} className="theme-btn-outline focus-ring py-2.5 px-4 text-sm font-semibold">Hủy giữ chỗ</button>
-                                </>
-                            )}
-                        </div>
                     </div>
                 </div>
             )}
