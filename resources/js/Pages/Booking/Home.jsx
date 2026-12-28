@@ -17,12 +17,16 @@ export default function Home({
     selectedServiceId,
     selectedStaffId,
     slots = [],
+    availableVouchers = [],
 }) {
     const [selectedSlotUtc, setSelectedSlotUtc] = useState(null);
     const [liveSlots, setLiveSlots] = useState(slots);
     const [slotsReloading, setSlotsReloading] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [toast, setToast] = useState(null);
+    const [voucherPreview, setVoucherPreview] = useState(null);
+    const [voucherError, setVoucherError] = useState(null);
+    const [voucherChecking, setVoucherChecking] = useState(false);
     const selectedSlotUtcRef = useRef(selectedSlotUtc);
     const liveSlotsRef = useRef(liveSlots);
     selectedSlotUtcRef.current = selectedSlotUtc;
@@ -38,6 +42,7 @@ export default function Home({
         customer_name: authUser?.name ?? '',
         customer_phone: authUser?.phone ?? '',
         customer_email: authUser?.email ?? '',
+        voucher_code: '',
     });
 
     const service = services.find((s) => s.id === selectedServiceId) || services[0];
@@ -52,6 +57,41 @@ export default function Home({
     useEffect(() => {
         setLiveSlots(slots);
     }, [slots]);
+
+    useEffect(() => {
+        setVoucherPreview(null);
+        setVoucherError(null);
+    }, [selectedServiceId]);
+
+    const applyVoucherPreview = async (codeOverride) => {
+        const rawCode = (codeOverride ?? form.data.voucher_code ?? '').trim();
+        if (!rawCode) {
+            setVoucherPreview(null);
+            setVoucherError('Vui lòng nhập mã giảm giá.');
+            return;
+        }
+        if (!service || voucherChecking) return;
+
+        setVoucherChecking(true);
+        setVoucherError(null);
+        setVoucherPreview(null);
+
+        try {
+            const { data } = await window.axios.post('/vouchers/preview', {
+                code: rawCode,
+                service_id: service.id,
+                customer_phone: form.data.customer_phone || null,
+            });
+            setVoucherPreview(data);
+        } catch (err) {
+            const msg =
+                err?.response?.data?.message ||
+                'Không thể áp dụng mã giảm giá. Vui lòng thử lại.';
+            setVoucherError(msg);
+        } finally {
+            setVoucherChecking(false);
+        }
+    };
 
     useEffect(() => {
         if (!window.Echo || !selectedStaffId || !selectedDate) return undefined;
@@ -420,10 +460,75 @@ export default function Home({
                                     </p>
                                 )}
                             </div>
+                            <div>
+                                <label htmlFor="voucher_code" className="block text-xs font-semibold mb-1">Mã giảm giá (tùy chọn)</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="voucher_code"
+                                        type="text"
+                                        aria-invalid={Boolean(form.errors.voucher_code || voucherError)}
+                                        aria-describedby={(form.errors.voucher_code || voucherError) ? 'voucher_code_error' : undefined}
+                                        value={form.data.voucher_code}
+                                        onChange={(e) => {
+                                            form.setData('voucher_code', e.target.value.toUpperCase());
+                                            setVoucherPreview(null);
+                                            setVoucherError(null);
+                                        }}
+                                        className="flex-1 min-w-0 rounded-lg border px-3 py-2 text-sm font-mono focus-ring"
+                                        style={{ borderColor: (form.errors.voucher_code || voucherError) ? '#dc2626' : 'var(--border)', background: 'var(--surface)', color: 'var(--text)' }}
+                                        placeholder="VD: CHAO10"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={voucherChecking}
+                                        onClick={() => applyVoucherPreview()}
+                                        className="theme-btn-outline focus-ring shrink-0 px-3 py-2 text-xs font-semibold disabled:opacity-60"
+                                    >
+                                        {voucherChecking ? 'Đang kiểm...' : 'Áp dụng'}
+                                    </button>
+                                </div>
+                                {(form.errors.voucher_code || voucherError) && (
+                                    <p id="voucher_code_error" role="alert" className="text-xs text-red-700 font-medium mt-1">
+                                        {form.errors.voucher_code || voucherError}
+                                    </p>
+                                )}
+                                {voucherPreview?.valid && (
+                                    <p role="status" className="text-xs font-medium mt-1" style={{ color: 'var(--primary)' }}>
+                                        Đã áp dụng {voucherPreview.code}: giảm {formatVND(voucherPreview.discount_amount)}
+                                    </p>
+                                )}
+                                {availableVouchers.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                        {availableVouchers.map((v) => (
+                                            <button
+                                                key={v.code}
+                                                type="button"
+                                                title={v.description || v.name}
+                                                onClick={() => {
+                                                    form.setData('voucher_code', v.code);
+                                                    setVoucherError(null);
+                                                    applyVoucherPreview(v.code);
+                                                }}
+                                                className="rounded-md px-2 py-1 text-[11px] font-mono font-semibold focus-ring"
+                                                style={{ background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--border)' }}
+                                            >
+                                                {v.code}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                             <dl className="space-y-1.5 text-xs pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
                                 <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Dịch vụ</dt><dd className="font-semibold text-right">{service.name}</dd></div>
                                 <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Thời gian</dt><dd className="font-medium tabular-nums">{dateObj.dow} {dateObj.day}, {effectiveSlot?.time}</dd></div>
-                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(deposit)}</dd></div>
+                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Giá gốc</dt><dd className="font-medium tabular-nums">{formatVND(voucherPreview?.subtotal_amount ?? service.price)}</dd></div>
+                                {voucherPreview?.discount_amount > 0 && (
+                                    <>
+                                        <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Giảm giá ({voucherPreview.code})</dt><dd className="font-semibold tabular-nums" style={{ color: 'var(--primary)' }}>-{formatVND(voucherPreview.discount_amount)}</dd></div>
+                                        <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tổng sau giảm</dt><dd className="font-bold tabular-nums">{formatVND(voucherPreview.total_amount)}</dd></div>
+                                    </>
+                                )}
+                                <div className="flex justify-between"><dt style={{ color: 'var(--muted)' }}>Tiền cọc</dt><dd className="font-bold tabular-nums" style={{ color: 'var(--accent)' }}>{formatVND(voucherPreview?.deposit_amount ?? deposit)}</dd></div>
                             </dl>
                             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                                 <button type="submit" disabled={form.processing} className="theme-btn-primary focus-ring flex-1 py-2.5 px-4 text-sm font-semibold disabled:opacity-60">

@@ -59,4 +59,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Booking::class);
     }
+
+    public function loyaltyPointLogs(): HasMany
+    {
+        return $this->hasMany(LoyaltyPointLog::class);
+    }
 }

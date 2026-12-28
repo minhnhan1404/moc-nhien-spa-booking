@@ -7,7 +7,10 @@ use App\Enums\BookingStatus;
 use App\Events\SlotReleased;
 use App\Models\Booking;
 use App\Models\StaffProfile;
+use App\Models\Voucher;
 use App\Services\CancellationPolicyService;
+use App\Services\VoucherService;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -23,16 +26,21 @@ class CancelBookingAction
      */
     public function execute(string $bookingCode, ?string $reason = null, ?int $changedBy = null): array
     {
-        // Read staff_profile_id outside transaction to lock staff_profiles -> bookings canonically.
+        // Read staff_profile_id and voucher_id outside transaction for canonical lock order:
+        // staff_profiles -> vouchers -> bookings.
         $lookup = Booking::query()
             ->where('booking_code', $bookingCode)
-            ->firstOrFail(['id', 'staff_profile_id']);
+            ->firstOrFail(['id', 'staff_profile_id', 'voucher_id']);
 
         return DB::transaction(function () use ($lookup, $reason, $changedBy): array {
             StaffProfile::query()
                 ->whereKey($lookup->staff_profile_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($lookup->voucher_id !== null) {
+                Voucher::query()->whereKey($lookup->voucher_id)->lockForUpdate()->first();
+            }
 
             $booking = Booking::query()
                 ->with('business')
@@ -65,6 +73,10 @@ class CancelBookingAction
                 'status' => BookingStatus::Cancelled,
                 'hold_expires_at' => null,
             ]);
+
+            if ($booking->voucher_id !== null) {
+                app(VoucherService::class)->releaseForBooking($booking, CarbonImmutable::now('UTC'));
+            }
 
             $logReason = trim(($reason ? "{$reason} · " : '') . "Hoàn cọc: {$refundAmount}đ ({$evaluation['refund_percent']}%)");
             $booking->statusLogs()->create([

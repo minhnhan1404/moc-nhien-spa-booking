@@ -3,13 +3,24 @@
 namespace App\Actions\Booking;
 
 use App\Enums\BookingStatus;
+use App\Enums\VoucherRedemptionStatus;
+use App\Events\SlotBooked;
 use App\Events\SlotHeld;
+use App\Jobs\GenerateReceiptPdfJob;
+use App\Jobs\SendBookingConfirmedMailJob;
 use App\Models\Booking;
 use App\Models\Service;
 use App\Models\StaffProfile;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Models\VoucherRedemption;
+use App\Services\VoucherService;
+use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use RuntimeException;
 
 class CreateBookingAction
@@ -17,8 +28,8 @@ class CreateBookingAction
     public const HOLD_MINUTES = 15;
 
     /**
-     * Create a pending_payment booking inside a transaction while locking the staff row
-     * to serialize concurrent requests for the same staff member.
+     * Create a booking inside a transaction using canonical lock order:
+     * staff_profiles -> vouchers -> bookings.
      *
      * @param  array{
      *     service_id: int,
@@ -29,12 +40,18 @@ class CreateBookingAction
      *     customer_email?: string|null,
      *     user_id?: int|null,
      *     customer_id?: int|null,
+     *     voucher_code?: string|null,
      * }  $data
      */
     public function execute(array $data): Booking
     {
-        return DB::transaction(function () use ($data): Booking {
-            // Lock the parent staff row so concurrent bookings for this staff serialize.
+        $voucherService = app(VoucherService::class);
+        $normalizedVoucherCode = VoucherService::normalizeCode($data['voucher_code'] ?? null);
+        $normalizedPhone = PhoneNumber::normalizeLocal((string) PhoneNumber::clean($data['customer_phone']));
+        $user = isset($data['user_id']) ? User::query()->find($data['user_id']) : null;
+
+        return DB::transaction(function () use ($data, $voucherService, $normalizedVoucherCode, $normalizedPhone, $user): Booking {
+            // Canonical lock order 1: staff_profiles
             $staff = StaffProfile::query()
                 ->whereKey($data['staff_profile_id'])
                 ->where('is_active', true)
@@ -47,8 +64,21 @@ class CreateBookingAction
                 ->where('is_active', true)
                 ->firstOrFail();
 
+            // Canonical lock order 2: vouchers (only when a voucher code is supplied)
+            $voucher = null;
+            if ($normalizedVoucherCode !== null) {
+                $voucher = Voucher::query()
+                    ->where('business_id', $staff->business_id)
+                    ->where('code', $normalizedVoucherCode)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($voucher === null) {
+                    throw new InvalidArgumentException('Mã giảm giá không tồn tại.');
+                }
+            }
+
             $startAtUtc = CarbonImmutable::parse($data['start_at_utc'], 'UTC')->utc();
-            // Buffer after is included in end_at_utc; buffer before shifts only the overlap lower bound.
             $checkStartUtc = $startAtUtc->subMinutes($service->buffer_before_minutes);
             $endAtUtc = $startAtUtc->addMinutes($service->duration_minutes + $service->buffer_after_minutes);
             $nowUtc = CarbonImmutable::now('UTC');
@@ -70,6 +100,30 @@ class CreateBookingAction
                 throw new RuntimeException('Khung giờ này vừa có người giữ chỗ hoặc đã kín.');
             }
 
+            $subtotalAmount = $service->price;
+            $discountAmount = 0;
+
+            if ($voucher !== null) {
+                try {
+                    $discountAmount = $voucherService->evaluate(
+                        $voucher,
+                        $subtotalAmount,
+                        $user,
+                        $normalizedPhone,
+                        $nowUtc
+                    );
+                } catch (RuntimeException $e) {
+                    throw new InvalidArgumentException($e->getMessage(), 0, $e);
+                }
+            }
+
+            $totalAmount = max(0, $subtotalAmount - $discountAmount);
+            $depositAmount = min($service->computeDepositAmount(), $totalAmount);
+            $isZeroDue = $totalAmount === 0 || $depositAmount === 0;
+
+            $initialStatus = $isZeroDue ? BookingStatus::Confirmed : BookingStatus::PendingPayment;
+            $redemptionStatus = $isZeroDue ? VoucherRedemptionStatus::Confirmed : VoucherRedemptionStatus::Reserved;
+
             $booking = Booking::query()->create([
                 'business_id' => $staff->business_id,
                 'service_id' => $service->id,
@@ -82,27 +136,59 @@ class CreateBookingAction
                 'customer_email' => $data['customer_email'] ?? null,
                 'start_at_utc' => $startAtUtc,
                 'end_at_utc' => $endAtUtc,
-                'status' => BookingStatus::PendingPayment,
-                'hold_expires_at' => $nowUtc->addMinutes(self::HOLD_MINUTES),
-                'total_amount' => $service->price,
-                'deposit_amount' => $service->computeDepositAmount(),
+                'status' => $initialStatus,
+                'hold_expires_at' => $isZeroDue ? null : $nowUtc->addMinutes(self::HOLD_MINUTES),
+                'subtotal_amount' => $subtotalAmount,
+                'discount_amount' => $discountAmount,
+                'voucher_id' => $voucher?->id,
+                'voucher_code' => $voucher?->code,
+                'total_amount' => $totalAmount,
+                'deposit_amount' => $depositAmount,
             ]);
+
+            if ($voucher !== null) {
+                VoucherRedemption::query()->create([
+                    'business_id' => $staff->business_id,
+                    'voucher_id' => $voucher->id,
+                    'booking_id' => $booking->id,
+                    'user_id' => $data['user_id'] ?? null,
+                    'customer_phone_normalized' => $normalizedPhone,
+                    'discount_amount' => $discountAmount,
+                    'status' => $redemptionStatus,
+                    'redeemed_at_utc' => $nowUtc,
+                ]);
+            }
 
             $booking->statusLogs()->create([
                 'from_status' => null,
-                'to_status' => BookingStatus::PendingPayment->value,
-                'reason' => 'Tạo giữ chỗ mới',
+                'to_status' => $initialStatus->value,
+                'reason' => $isZeroDue
+                    ? "Tự động xác nhận (ưu đãi {$voucher?->code}, cọc 0đ)"
+                    : 'Tạo giữ chỗ mới',
                 'changed_by' => $data['user_id'] ?? $data['customer_id'] ?? null,
             ]);
 
             $timezone = $staff->business?->timezone ?: 'Asia/Ho_Chi_Minh';
-            DB::afterCommit(static function () use ($booking, $timezone): void {
-                SlotHeld::dispatch(
-                    $booking->staff_profile_id,
-                    $booking->start_at_utc,
-                    $booking->end_at_utc,
-                    $timezone
-                );
+            DB::afterCommit(static function () use ($booking, $timezone, $isZeroDue): void {
+                if ($isZeroDue) {
+                    SlotBooked::dispatch(
+                        $booking->staff_profile_id,
+                        $booking->start_at_utc,
+                        $booking->end_at_utc,
+                        $timezone
+                    );
+                    Bus::chain([
+                        new GenerateReceiptPdfJob($booking->id),
+                        new SendBookingConfirmedMailJob($booking->id),
+                    ])->dispatch();
+                } else {
+                    SlotHeld::dispatch(
+                        $booking->staff_profile_id,
+                        $booking->start_at_utc,
+                        $booking->end_at_utc,
+                        $timezone
+                    );
+                }
             });
 
             return $booking;

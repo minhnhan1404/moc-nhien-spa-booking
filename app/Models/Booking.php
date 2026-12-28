@@ -23,6 +23,10 @@ class Booking extends Model
         'end_at_utc',
         'status',
         'hold_expires_at',
+        'subtotal_amount',
+        'discount_amount',
+        'voucher_id',
+        'voucher_code',
         'total_amount',
         'deposit_amount',
         'rescheduled_from_id',
@@ -35,6 +39,8 @@ class Booking extends Model
             'end_at_utc' => 'datetime',
             'hold_expires_at' => 'datetime',
             'status' => BookingStatus::class,
+            'subtotal_amount' => 'integer',
+            'discount_amount' => 'integer',
             'total_amount' => 'integer',
             'deposit_amount' => 'integer',
         ];
@@ -73,5 +79,15 @@ class Booking extends Model
     public function notificationLogs(): HasMany
     {
         return $this->hasMany(NotificationLog::class);
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
+    }
+
+    public function voucherRedemption(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(VoucherRedemption::class);
     }
 }

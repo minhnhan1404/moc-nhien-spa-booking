@@ -6,6 +6,8 @@ use App\Enums\BookingStatus;
 use App\Events\SlotReleased;
 use App\Models\Booking;
 use App\Models\StaffProfile;
+use App\Models\Voucher;
+use App\Services\VoucherService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -19,17 +21,21 @@ class ExpireStaleBookingsAction
             ->where('status', BookingStatus::PendingPayment->value)
             ->whereNotNull('hold_expires_at')
             ->where('hold_expires_at', '<=', $now)
-            ->get(['id', 'staff_profile_id']);
+            ->get(['id', 'staff_profile_id', 'voucher_id']);
 
         $expiredCount = 0;
 
         foreach ($candidates as $candidate) {
             $didExpire = DB::transaction(function () use ($candidate, $now): bool {
-                // Canonical lock order: staff_profiles -> bookings (prevents AB-BA deadlock with webhook/create/cancel).
+                // Canonical lock order: staff_profiles -> vouchers -> bookings.
                 StaffProfile::query()
                     ->whereKey($candidate->staff_profile_id)
                     ->lockForUpdate()
                     ->first();
+
+                if ($candidate->voucher_id !== null) {
+                    Voucher::query()->whereKey($candidate->voucher_id)->lockForUpdate()->first();
+                }
 
                 $booking = Booking::query()
                     ->with('business')
@@ -49,6 +55,10 @@ class ExpireStaleBookingsAction
                 $booking->update([
                     'status' => BookingStatus::Expired,
                 ]);
+
+                if ($booking->voucher_id !== null) {
+                    app(VoucherService::class)->releaseForBooking($booking, $now);
+                }
 
                 $booking->statusLogs()->create([
                     'from_status' => BookingStatus::PendingPayment->value,

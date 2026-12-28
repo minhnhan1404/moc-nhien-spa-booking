@@ -6,6 +6,9 @@ use App\Enums\BookingStatus;
 use App\Enums\MembershipTier;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\Business;
+use App\Models\LoyaltyPointLog;
+use App\Services\VoucherService;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -16,12 +19,14 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
-    public function show(Request $request): Response
+    public function show(Request $request, VoucherService $voucherService): Response
     {
         $user = $request->user();
         $tier = $user->membership_tier ?? MembershipTier::Member;
         $nextTier = $tier->nextTier();
         $points = (int) ($user->loyalty_points ?? 0);
+        $business = Business::query()->first();
+        $timezone = $business?->timezone ?: 'Asia/Ho_Chi_Minh';
 
         $totalBookings = Booking::query()->where('user_id', $user->id)->count();
         $upcomingBookings = Booking::query()
@@ -29,6 +34,26 @@ class ProfileController extends Controller
             ->whereIn('status', [BookingStatus::PendingPayment->value, BookingStatus::Confirmed->value])
             ->where('start_at_utc', '>=', CarbonImmutable::now('UTC'))
             ->count();
+
+        $loyaltyLogs = LoyaltyPointLog::query()
+            ->where('user_id', $user->id)
+            ->latest('created_at_utc')
+            ->limit(10)
+            ->get()
+            ->map(fn (LoyaltyPointLog $log): array => [
+                'id' => $log->id,
+                'event_type' => $log->event_type,
+                'points_delta' => $log->points_delta,
+                'balance_after' => $log->balance_after,
+                'note' => $log->note,
+                'created_at_local' => CarbonImmutable::instance($log->created_at_utc)
+                    ->setTimezone($timezone)
+                    ->format('H:i d/m/Y'),
+            ])->values()->all();
+
+        $availableVouchers = $business
+            ? $voucherService->availableForUser($business->id, $user)
+            : [];
 
         return Inertia::render('Customer/Profile', [
             'profile' => [
@@ -46,6 +71,8 @@ class ProfileController extends Controller
                 'total_bookings' => $totalBookings,
                 'upcoming_bookings' => $upcomingBookings,
             ],
+            'loyaltyLogs' => $loyaltyLogs,
+            'availableVouchers' => $availableVouchers,
         ]);
     }
 

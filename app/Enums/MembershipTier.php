@@ -33,9 +33,9 @@ enum MembershipTier: string
     {
         return match ($this) {
             self::Member => 0,
-            self::Silver => 500,
-            self::Gold => 1500,
-            self::Vip => 3000,
+            self::Silver => 100,
+            self::Gold => 300,
+            self::Vip => 700,
         };
     }
 
@@ -47,5 +47,20 @@ enum MembershipTier: string
             self::Gold => self::Vip,
             self::Vip => null,
         };
+    }
+
+    public static function resolveForPoints(int $points): self
+    {
+        if ($points >= self::Vip->thresholdPoints()) {
+            return self::Vip;
+        }
+        if ($points >= self::Gold->thresholdPoints()) {
+            return self::Gold;
+        }
+        if ($points >= self::Silver->thresholdPoints()) {
+            return self::Silver;
+        }
+
+        return self::Member;
     }
 }

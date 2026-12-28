@@ -170,8 +170,26 @@ export default function Checkout({
                     </dl>
 
                     <div className="border-t pt-3 space-y-2 text-sm" style={{ borderColor: 'var(--border)' }}>
+                        {(booking.discount_amount ?? 0) > 0 && (
+                            <>
+                                <div className="flex justify-between">
+                                    <span style={{ color: 'var(--muted)' }}>Giá gốc dịch vụ</span>
+                                    <span className="font-medium tabular-nums">{formatVND(booking.subtotal_amount ?? booking.total_amount)}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span style={{ color: 'var(--muted)' }}>
+                                        Giảm giá {booking.voucher_code ? `(${booking.voucher_code})` : ''}
+                                    </span>
+                                    <span className="font-semibold tabular-nums" style={{ color: 'var(--primary)' }}>
+                                        -{formatVND(booking.discount_amount)}
+                                    </span>
+                                </div>
+                            </>
+                        )}
                         <div className="flex justify-between">
-                            <span style={{ color: 'var(--muted)' }}>Tổng giá dịch vụ</span>
+                            <span style={{ color: 'var(--muted)' }}>
+                                Tổng giá dịch vụ{(booking.discount_amount ?? 0) > 0 ? ' (sau giảm)' : ''}
+                            </span>
                             <span className="font-medium tabular-nums">{formatVND(booking.total_amount)}</span>
                         </div>
                         <div className="flex justify-between items-baseline">

@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import Badge from '@/Components/UI/Badge';
 
-export default function Profile({ profile, stats }) {
+export default function Profile({ profile, stats, loyaltyLogs = [], availableVouchers = [] }) {
     const { flash } = usePage().props;
 
     const infoForm = useForm({
@@ -253,6 +253,73 @@ export default function Profile({ profile, stats }) {
                             {passwordForm.processing ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}
                         </button>
                     </form>
+                </section>
+
+                <section className="theme-card p-5 space-y-3">
+                    <h2 className="theme-heading text-base font-bold border-b pb-2" style={{ borderColor: 'var(--border)' }}>
+                        Ưu đãi dành cho hạng {profile.membership_tier_label}
+                    </h2>
+                    {availableVouchers.length > 0 ? (
+                        <ul className="space-y-2.5 text-sm">
+                            {availableVouchers.map((v) => (
+                                <li
+                                    key={v.code}
+                                    className="rounded-lg p-3 flex flex-wrap items-center justify-between gap-2"
+                                    style={{ background: 'var(--elevated)' }}
+                                >
+                                    <div className="min-w-0">
+                                        <div className="font-semibold">{v.name}</div>
+                                        {v.description && (
+                                            <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>{v.description}</p>
+                                        )}
+                                    </div>
+                                    <span
+                                        className="rounded-md px-2.5 py-1 text-xs font-mono font-bold shrink-0"
+                                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                    >
+                                        {v.code}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                            Hiện chưa có mã ưu đãi nào khả dụng cho hạng của bạn.
+                        </p>
+                    )}
+                </section>
+
+                <section className="theme-card p-5 space-y-3">
+                    <h2 className="theme-heading text-base font-bold border-b pb-2" style={{ borderColor: 'var(--border)' }}>
+                        Lịch sử tích điểm gần đây
+                    </h2>
+                    {loyaltyLogs.length > 0 ? (
+                        <ul className="divide-y text-sm" style={{ borderColor: 'var(--border)' }}>
+                            {loyaltyLogs.map((log) => (
+                                <li key={log.id} className="py-2.5 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="font-medium truncate">{log.note || log.event_type}</div>
+                                        <div className="text-xs" style={{ color: 'var(--muted)' }}>{log.created_at_local}</div>
+                                    </div>
+                                    <div className="text-right shrink-0 tabular-nums">
+                                        <div
+                                            className="font-bold"
+                                            style={{ color: log.points_delta >= 0 ? 'var(--primary)' : '#dc2626' }}
+                                        >
+                                            {log.points_delta >= 0 ? `+${log.points_delta}` : log.points_delta} điểm
+                                        </div>
+                                        <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
+                                            Số dư: {log.balance_after}
+                                        </div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-xs" style={{ color: 'var(--muted)' }}>
+                            Chưa có giao dịch tích điểm nào. Hoàn tất lịch hẹn để nhận 1 điểm / 10.000đ.
+                        </p>
+                    )}
                 </section>
             </div>
         </PublicLayout>

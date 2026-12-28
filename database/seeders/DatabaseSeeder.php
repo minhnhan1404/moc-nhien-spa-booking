@@ -2,10 +2,13 @@
 
 namespace Database\Seeders;
 
+use App\Enums\MembershipTier;
+use App\Enums\VoucherDiscountType;
 use App\Models\Business;
 use App\Models\CancellationPolicy;
 use App\Models\Service;
 use App\Models\StaffProfile;
+use App\Models\Voucher;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -82,5 +85,52 @@ class DatabaseSeeder extends Seeder
                 'is_default' => true,
             ]
         );
+
+        foreach ([
+            [
+                'code' => 'CHAO10',
+                'name' => 'Giảm 10% chào mừng',
+                'description' => 'Áp dụng cho mọi khách hàng (giảm tối đa 50.000đ, đơn từ 300.000đ).',
+                'discount_type' => VoucherDiscountType::Percent,
+                'discount_value' => 10,
+                'max_discount_amount' => 50000,
+                'min_order_amount' => 300000,
+                'usage_limit' => null,
+                'per_user_limit' => 1,
+                'min_tier' => null,
+                'is_active' => true,
+            ],
+            [
+                'code' => 'THANTHIET50',
+                'name' => 'Ưu đãi thành viên 50.000đ',
+                'description' => 'Dành cho khách hàng đã đăng nhập tài khoản (đơn từ 400.000đ).',
+                'discount_type' => VoucherDiscountType::Fixed,
+                'discount_value' => 50000,
+                'max_discount_amount' => null,
+                'min_order_amount' => 400000,
+                'usage_limit' => null,
+                'per_user_limit' => 1,
+                'min_tier' => MembershipTier::Member,
+                'is_active' => true,
+            ],
+            [
+                'code' => 'VIP100',
+                'name' => 'Ưu đãi hạng Bạc trở lên 100.000đ',
+                'description' => 'Dành cho thành viên hạng Bạc / Vàng / VIP (đơn từ 500.000đ).',
+                'discount_type' => VoucherDiscountType::Fixed,
+                'discount_value' => 100000,
+                'max_discount_amount' => null,
+                'min_order_amount' => 500000,
+                'usage_limit' => null,
+                'per_user_limit' => 1,
+                'min_tier' => MembershipTier::Silver,
+                'is_active' => true,
+            ],
+        ] as $voucher) {
+            Voucher::query()->updateOrCreate(
+                ['code' => $voucher['code']],
+                array_merge($voucher, ['business_id' => $business->id])
+            );
+        }
     }
 }

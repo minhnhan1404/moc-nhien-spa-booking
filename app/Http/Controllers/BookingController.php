@@ -5,17 +5,19 @@ namespace App\Http\Controllers;
 use App\Actions\Booking\CreateBookingAction;
 use App\Models\Business;
 use App\Services\AvailabilityService;
+use App\Services\VoucherService;
 use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 use RuntimeException;
 
 class BookingController extends Controller
 {
-    public function index(Request $request, AvailabilityService $availability): Response
+    public function index(Request $request, AvailabilityService $availability, VoucherService $voucherService): Response
     {
         $business = Business::query()->firstOrFail();
         $timezone = $business->timezone ?: 'Asia/Ho_Chi_Minh';
@@ -83,6 +85,7 @@ class BookingController extends Controller
             'selectedServiceId' => $selectedService?->id,
             'selectedStaffId' => $selectedStaff?->id,
             'slots' => $slots,
+            'availableVouchers' => $voucherService->availableForUser($business->id, $request->user()),
         ]);
     }
 
@@ -99,6 +102,7 @@ class BookingController extends Controller
             'customer_name' => ['required', 'string', 'max:120'],
             'customer_phone' => PhoneNumber::rules(),
             'customer_email' => ['nullable', 'string', 'max:255', 'email:rfc', 'regex:/^[^@\s]+@[^@\s]+\.[^@\s]+$/'],
+            'voucher_code' => ['nullable', 'string', 'max:40'],
         ], array_merge([
             'customer_name.required' => 'Vui lòng nhập họ tên.',
             'customer_email.string' => 'Email không hợp lệ.',
@@ -111,6 +115,8 @@ class BookingController extends Controller
 
         try {
             $booking = $action->execute($validated);
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['voucher_code' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['start_at_utc' => $e->getMessage()]);
         }

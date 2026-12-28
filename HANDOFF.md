@@ -1,11 +1,12 @@
 # HANDOFF — Mộc Nhiên Spa Booking System
 
 - **Cập nhật:** 28/12/2026
-- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · HEAD `617b528` (các thay đổi **P7-01** bên dưới **chưa commit**)
+- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · HEAD `35603cf` (các thay đổi **P7-02** bên dưới **chưa commit**)
 - **Môi trường:** Laragon (`http://booking-system.test`), MySQL 8 **InnoDB** (`booking_system`), PHP 8.2.12, Laravel 12, React 19, Inertia.js, Laravel Reverb `v1.15.0`, DomPDF `v3.1.2`, `nesbot/carbon` `3.17.0`
 - **Quy ước:** Múi giờ UTC ↔ `Asia/Ho_Chi_Minh` (`GMT+7`). Xóa `public\hot` (nếu có) trước khi `npm run build` + `php artisan view:clear`.
 
-## Đã commit trước đó (`617b528`)
+## Đã commit trước đó (`35603cf`)
+- `35603cf cap nhat them bang khach vang lai` (P7-01: Đăng ký, `/profile`, `/my-bookings`, Header Auth, `MembershipTier`, `PhoneNumber`, auto-fill `Home.jsx`)
 - `617b528 chore(audit): patch carbon advisories, split vite chunks and update README`
 - `8bbe502 feat(admin): add role auth, login and booking dashboard`
 - `786c8be feat(realtime): connect Laravel Echo to Home.jsx with cleanup`
@@ -14,43 +15,44 @@
 - `adca74f feat(realtime): install Reverb and broadcast slot events after commit`
 - `18201c4 feat(reschedule): add atomic reschedule action, policy and modal`
 - `e9ee35c refactor(slot): extract AvailabilityService from BookingController`
-- `f5b067f fix(booking): validate phone and email formats and clean old flash modal`
-- `d2a8eef feat(cancel): add cancellation policy, refund ledger and cancel modal`
-- `2f71169 feat(payment): add idempotent webhook handler and late_payment_review`
-- `d5b0159 feat(payment): add payments ledger, mock checkout gateway and signed URLs`
 
-## Mới hoàn tất ở lượt này — P7-01 (chưa commit)
-1. **Database, Enum & Helper dùng chung:**
-   - `app/Enums/MembershipTier.php` (`member`, `silver`, `gold`, `vip`, `label()`, `rank()`, `thresholdPoints()`, `nextTier()`).
-   - `app/Support/PhoneNumber.php` (dùng chung clean, `normalizeLocal()`, `VN_REGEX`, `rules()`, `messages()` giữa Đăng ký, Hồ sơ và Đặt lịch).
-   - `database/migrations/2026_12_28_000003_add_customer_loyalty_columns_to_users_and_user_id_to_bookings.php` (`users.phone`, `users.loyalty_points`, `users.membership_tier`, `bookings.user_id` nullable FK) — đã chạy `php artisan migrate --force` trên MySQL 8.
-   - `app/Models/User.php` (thêm `phone` vào `$fillable`, giữ `role` để tương thích `AdminDashboardTest`, KHÔNG đưa `loyalty_points`/`membership_tier` vào `$fillable`, cast `MembershipTier`, quan hệ `bookings()`).
-   - `app/Models/Booking.php` (thêm `user_id` vào `$fillable` và quan hệ `user()`).
-2. **Backend Auth, Hồ sơ & Lịch hẹn cá nhân:**
-   - `app/Http/Controllers/Auth/RegisterController.php` (`GET/POST /register`, `throttle:10,1`, ép tường minh `role=customer`, `loyalty_points=0`, `membership_tier=member`).
-   - `app/Http/Controllers/Auth/LoginController.php` (điều hướng `owner`/`staff` → `/admin`, `customer` → `/my-bookings`).
-   - `app/Http/Controllers/Customer/ProfileController.php` (`GET/PUT /profile`, `PUT /profile/password` `throttle:10,1`, `current_password`, regenerate session, không cho nâng `role`/`loyalty_points`/`membership_tier`).
-   - `app/Http/Controllers/Customer/MyBookingsController.php` (`GET /my-bookings`, chỉ truy vấn `where('user_id', $user->id)` chống IDOR, sinh Signed URL checkout).
-   - `app/Http/Middleware/HandleInertiaRequests.php` (chia sẻ `business` từ DB, `auth.user` gồm `phone`, `loyalty_points`, `membership_tier`, `membership_tier_label`; dọn 2 comment `// shortcut:` cũ).
-   - `app/Http/Controllers/BookingController.php` & `app/Actions/Booking/CreateBookingAction.php` (dùng `PhoneNumber`, gắn `user_id` khi đã đăng nhập, khách vãng lai vẫn để `user_id = null`).
-   - `routes/web.php`: đăng ký các route `/register`, `/profile`, `/profile/password`, `/my-bookings`.
-3. **Frontend React:**
-   - `resources/js/Pages/Auth/Register.jsx`
-   - `resources/js/Pages/Customer/Profile.jsx` (thanh tiến trình CSS thuần lên hạng tiếp theo, form thông tin & đổi mật khẩu)
-   - `resources/js/Pages/Customer/MyBookings.jsx` (tóm tắt điểm/hạng, danh sách đơn & empty state)
-   - `resources/js/Layouts/PublicLayout.jsx` (Header Auth: Đăng nhập/Đăng ký khi khách, tên + badge hạng + Lịch hẹn + Hồ sơ + Quản trị + Đăng xuất khi đã đăng nhập)
-   - `resources/js/Pages/Booking/Home.jsx` (tự điền thông tin từ `auth.user` có thể sửa nếu đặt hộ; giữ nguyên Partial Reload, Echo + `useRef` + cleanup, `noValidate`, `aria-invalid`, `role="alert"`).
-4. **Tests:** `tests/Feature/CustomerAuthAndProfileTest.php` (7 test bao phủ 8 kịch bản, TDD RED → GREEN).
+## Mới hoàn tất ở lượt này — P7-02 (chưa commit)
+1. **Quy ước nghiệp vụ & chống deadlock:**
+   - Thứ tự khóa chuẩn: `staff_profiles` → `vouchers` → `bookings` → `users`.
+   - Ngưỡng hạng tập trung tại `app/Enums/MembershipTier.php`: `0 / 100 / 300 / 700` kèm `resolveForPoints()`.
+   - Tỷ lệ tích điểm: `intdiv($booking->total_amount, 10000)` trên số tiền sau giảm.
+   - **Edge case giảm 100% (`total_amount === 0` hoặc `deposit_amount === 0`):** tự động chuyển đơn sang `BookingStatus::Confirmed`, `voucher_redemptions.status = confirmed`, ghi `booking_status_logs`, phát `SlotBooked` và dispatch `Bus::chain([GenerateReceiptPdfJob, SendBookingConfirmedMailJob])` sau `DB::afterCommit()` (không tạo đơn `pending_payment` treo).
+2. **Database, Enums & Models:**
+   - `app/Enums/VoucherDiscountType.php`, `app/Enums/VoucherRedemptionStatus.php`.
+   - `database/migrations/2026_12_28_000004_create_loyalty_and_voucher_tables.php` (InnoDB: `loyalty_point_logs` UNIQUE `(booking_id, event_type)`, `vouchers` UNIQUE `code`, `voucher_redemptions` UNIQUE `booking_id` + composite index, cột `subtotal_amount`, `discount_amount`, `voucher_id`, `voucher_code` trên `bookings`) — đã chạy `php artisan migrate --force` (`[7] Ran`).
+   - `app/Models/{LoyaltyPointLog,Voucher,VoucherRedemption}.php` + cập nhật `Booking.php` & `User.php` (KHÔNG đưa `loyalty_points`/`membership_tier` vào `$fillable`).
+3. **Services, Actions, Controller & Seeder:**
+   - `app/Services/VoucherService.php` (`normalizeCode`, `evaluate`, `confirmForBooking`, `releaseForBooking`, `availableForUser`).
+   - `app/Actions/Loyalty/AwardLoyaltyPointsAction.php` (idempotent theo `(booking_id, 'booking_completed')`, chỉ tự nâng hạng không tụt hạng).
+   - Cập nhật `CreateBookingAction.php`, `CancelBookingAction.php`, `ExpireStaleBookingsAction.php`, `PayBookingDepositAction.php`, `ProcessPaymentWebhookAction.php`.
+   - `app/Http/Controllers/VoucherPreviewController.php` + route `POST /vouchers/preview` (`throttle:30,1`, giữ CSRF, không trừ lượt).
+   - Cập nhật `BookingController.php`, `BookingCheckoutController.php`, `Customer/ProfileController.php`, `database/seeders/DatabaseSeeder.php` (seed idempotent `CHAO10`, `THANTHIET50`, `VIP100`).
+4. **Giao diện React & PDF:**
+   - `resources/js/Pages/Booking/Home.jsx` (ô mã giảm giá + nút Áp dụng gọi `POST /vouchers/preview` qua Axios, gợi ý `availableVouchers` 1 chạm, tự xóa preview khi đổi dịch vụ/sửa mã; giữ nguyên Partial Reload, Echo + `useRef` + cleanup, `auth.user` auto-fill, `noValidate`, `aria-invalid`, `role="alert"`).
+   - `resources/js/Pages/Booking/Checkout.jsx` & `resources/views/pdf/receipt.blade.php` (hiển thị giá gốc, mã giảm giá, tiền giảm, tổng sau giảm khi `discount_amount > 0`).
+   - `resources/js/Pages/Customer/Profile.jsx` (danh sách mã ưu đãi theo hạng hiện tại & lịch sử tích điểm gần đây).
+5. **Tests:** `tests/Feature/VoucherAndLoyaltyTest.php` (7 test, TDD RED → GREEN).
 
 ## Trạng thái kiểm thử & Build
-- `php artisan test`: **65 passed (354 assertions)** (5.12s)
-- `npm run build`: **PASS** (2.75s, 0 cảnh báo chunk: `app` `75.44 kB`, `realtime` `61.92 kB`, `inertia` `428.45 kB`)
+- `php artisan migrate --force`: **Nothing to migrate** (migration `[7]` đã chạy sạch trên MySQL 8 InnoDB)
+- `php artisan db:seed --force`: **PASS**
+- `php artisan test`: **72 passed (396 assertions)** (5.93s)
+- **Concurrency test trên MySQL 8 InnoDB** (2 tiến trình PHP CLI cùng áp voucher `usage_limit = 1` ở 2 slot khác nhau):
+  - Worker 1: `OK:BK-2002-EX2U`
+  - Worker 2: `ERR:Mã giảm giá đã hết lượt sử dụng.`
+  - `REDEMPTION_COUNT=1`, đã xóa sạch dữ liệu test (`CLEANED=OK`).
+- `npm run build`: **PASS** (2.91s, 0 cảnh báo chunk > 500 kB: `app` `81.28 kB`, `realtime` `61.92 kB`, `inertia` `428.45 kB`)
 - `php artisan view:clear`: **PASS**
 
 ## Chưa kiểm chứng / Lưu ý
-- Chưa verify trực quan các trang mới (`/register`, `/profile`, `/my-bookings`, Header Auth trên `375px` & desktop) bằng Chrome DevTools.
-- Còn 3 `// shortcut:` mock driver payment/refund/webhook cần thay bằng PayOS/VNPay trước khi go-live.
+- Chưa verify trực quan UI mới trên Chrome DevTools (form voucher trên `Home.jsx`, breakdown giảm giá trên `Checkout.jsx`, lịch sử điểm/mã ưu đãi trên `Profile.jsx` ở `375px` & desktop).
+- Còn 3 `// shortcut:` mock driver payment/refund/webhook cần thay bằng cổng thật (PayOS/VNPay) trước khi deploy production.
 
 ## Bước tiếp theo
-1. Kiểm tra diff và commit **P7-01** lên `main`.
-2. Triển khai **P7-02**: Hệ thống tích điểm & nâng hạng thành viên tự động (sổ cái `loyalty_point_logs` append-only khi đơn `completed`/`confirmed`, tự nâng hạng `member` → `silver` → `gold` → `vip` không tụt hạng ngoài ý muốn).
+1. Kiểm tra diff và commit **P7-02** lên `main`.
+2. Kiểm thử trực quan toàn bộ luồng trên trình duyệt (đặt lịch áp mã → Checkout → thanh toán → hủy/đổi → `/my-bookings` → `/profile`).

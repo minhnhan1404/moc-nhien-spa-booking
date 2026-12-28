@@ -69,6 +69,10 @@ class PayBookingDepositAction
                 'hold_expires_at' => null,
             ]);
 
+            if ($booking->voucher_id !== null) {
+                app(\App\Services\VoucherService::class)->confirmForBooking($booking);
+            }
+
             $booking->statusLogs()->create([
                 'from_status' => BookingStatus::PendingPayment->value,
                 'to_status' => BookingStatus::Confirmed->value,

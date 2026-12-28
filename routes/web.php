@@ -7,10 +7,14 @@ use App\Http\Controllers\BookingCheckoutController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Customer\MyBookingsController;
 use App\Http\Controllers\Customer\ProfileController;
+use App\Http\Controllers\VoucherPreviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [BookingController::class, 'index'])->name('home');
 Route::post('/bookings', [BookingController::class, 'store'])->name('bookings.store');
+Route::post('/vouchers/preview', VoucherPreviewController::class)
+    ->middleware('throttle:30,1')
+    ->name('vouchers.preview');
 Route::get('/bookings/{booking:booking_code}/checkout', [BookingCheckoutController::class, 'show'])
     ->middleware('signed')
     ->name('bookings.checkout');

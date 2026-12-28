@@ -91,8 +91,18 @@
             <th>Thời gian hẹn</th>
             <td>{{ $startLocal }} ({{ $timezone }})</td>
         </tr>
+        @if (($booking->discount_amount ?? 0) > 0)
         <tr>
-            <th>Tổng giá dịch vụ</th>
+            <th>Giá gốc dịch vụ</th>
+            <td>{{ number_format($booking->subtotal_amount ?? $booking->total_amount, 0, ',', '.') }}đ</td>
+        </tr>
+        <tr>
+            <th>Mã giảm giá ({{ $booking->voucher_code }})</th>
+            <td>-{{ number_format($booking->discount_amount, 0, ',', '.') }}đ</td>
+        </tr>
+        @endif
+        <tr>
+            <th>Tổng giá dịch vụ{{ ($booking->discount_amount ?? 0) > 0 ? ' (sau giảm)' : '' }}</th>
             <td>{{ number_format($booking->total_amount, 0, ',', '.') }}đ</td>
         </tr>
         <tr>
