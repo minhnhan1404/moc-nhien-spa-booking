@@ -16,6 +16,11 @@ Route::post('/bookings/{booking:booking_code}/pay', [BookingCheckoutController::
 Route::post('/bookings/{booking:booking_code}/cancel', [BookingCheckoutController::class, 'cancel'])
     ->middleware('signed')
     ->name('bookings.cancel');
+Route::get('/bookings/{booking:booking_code}/reschedule-slots', [BookingCheckoutController::class, 'rescheduleSlots'])
+    ->name('bookings.reschedule-slots');
+Route::post('/bookings/{booking:booking_code}/reschedule', [BookingCheckoutController::class, 'reschedule'])
+    ->middleware('signed')
+    ->name('bookings.reschedule');
 
 // shortcut: route xem trước AdminLayout ở P0-04; bắt buộc gắn auth + role middleware ở P1-01
 Route::get('/admin', function () {

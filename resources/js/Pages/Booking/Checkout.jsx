@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import CountdownTimer from '@/Components/Booking/CountdownTimer';
 import CancelBookingModal from '@/Components/Booking/CancelBookingModal';
+import RescheduleBookingModal from '@/Components/Booking/RescheduleBookingModal';
 import { formatVND } from '@/data/mockBooking';
 
 export default function Checkout({
@@ -12,8 +13,13 @@ export default function Checkout({
     paidDepositAmount = 0,
     refundedAmount = 0,
     cancellationPreview = null,
+    reschedulePreview = null,
+    rescheduleDates = [],
+    rescheduleStaffProfiles = [],
     payUrl,
     cancelUrl,
+    rescheduleUrl,
+    rescheduleSlotsUrl,
     idempotencyKey,
     flash,
 }) {
@@ -22,6 +28,7 @@ export default function Checkout({
             (!booking.hold_expires_at || new Date(booking.hold_expires_at).getTime() <= Date.now())
     );
     const [cancelModalOpen, setCancelModalOpen] = useState(false);
+    const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
 
     const form = useForm({
         idempotency_key: idempotencyKey,
@@ -214,6 +221,24 @@ export default function Checkout({
                         </form>
                     )}
 
+                    {isConfirmed && reschedulePreview && (
+                        <div className="pt-1 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
+                            <button
+                                type="button"
+                                disabled={!reschedulePreview.allowed}
+                                onClick={() => setRescheduleModalOpen(true)}
+                                className="theme-btn-outline focus-ring w-full py-2.5 px-4 text-sm font-semibold disabled:opacity-50"
+                            >
+                                Đổi lịch hẹn ({reschedulePreview.reschedules_used}/{reschedulePreview.max_reschedules} lần đã dùng)
+                            </button>
+                            {!reschedulePreview.allowed && reschedulePreview.reason && (
+                                <p className="text-[11px] text-center" style={{ color: 'var(--muted)' }}>
+                                    {reschedulePreview.reason}
+                                </p>
+                            )}
+                        </div>
+                    )}
+
                     {canCancel && (
                         <div className="pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
                             <button
@@ -234,6 +259,17 @@ export default function Checkout({
                 cancelUrl={cancelUrl}
                 bookingCode={booking.booking_code}
                 preview={cancellationPreview}
+            />
+
+            <RescheduleBookingModal
+                open={rescheduleModalOpen}
+                onClose={() => setRescheduleModalOpen(false)}
+                rescheduleUrl={rescheduleUrl}
+                rescheduleSlotsUrl={rescheduleSlotsUrl}
+                booking={booking}
+                preview={reschedulePreview}
+                dates={rescheduleDates}
+                staffProfiles={rescheduleStaffProfiles}
             />
         </PublicLayout>
     );
