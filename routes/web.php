@@ -1,9 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BookingCheckoutController;
 use App\Http\Controllers\BookingController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', [BookingController::class, 'index'])->name('home');
 Route::post('/bookings', [BookingController::class, 'store'])->name('bookings.store');
@@ -22,7 +23,12 @@ Route::post('/bookings/{booking:booking_code}/reschedule', [BookingCheckoutContr
     ->middleware('signed')
     ->name('bookings.reschedule');
 
-// shortcut: route xem trước AdminLayout ở P0-04; bắt buộc gắn auth + role middleware ở P1-01
-Route::get('/admin', function () {
-    return Inertia::render('Admin/Dashboard');
-})->name('admin.dashboard');
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [LoginController::class, 'show'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+});
+Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
+
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+});
