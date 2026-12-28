@@ -12,6 +12,16 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                manualChunks: {
+                    inertia: ['react', 'react-dom', '@inertiajs/react', 'axios'],
+                    realtime: ['laravel-echo', 'pusher-js'],
+                },
+            },
+        },
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],
