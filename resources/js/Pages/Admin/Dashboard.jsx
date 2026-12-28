@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '../../Layouts/AdminLayout';
 import Badge from '../../Components/UI/Badge';
@@ -26,6 +26,19 @@ export default function Dashboard({
     const [status, setStatus] = useState(filters?.status ?? '');
     const [q, setQ] = useState(filters?.q ?? '');
     const [reloading, setReloading] = useState(false);
+    const [confirmAction, setConfirmAction] = useState(null); // { type: 'complete' | 'no-show', booking }
+    const [acting, setActing] = useState(false);
+
+    useEffect(() => {
+        if (!confirmAction) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape' && !acting) {
+                setConfirmAction(null);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [confirmAction, acting]);
 
     const applyFilters = (next = {}) => {
         setReloading(true);
@@ -52,8 +65,20 @@ export default function Dashboard({
         applyFilters({ q });
     };
 
-    const handleLogout = () => {
-        router.post('/logout');
+    const executeConfirmedAction = () => {
+        if (!confirmAction || acting) return;
+        setActing(true);
+        router.post(
+            `/admin/bookings/${confirmAction.booking.booking_code}/${confirmAction.type}`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setActing(false);
+                    setConfirmAction(null);
+                },
+            }
+        );
     };
 
     const totalForBar = Math.max(1, stats?.total ?? 0);
@@ -72,13 +97,6 @@ export default function Dashboard({
                     Khoảng thời gian: <strong className="text-spa-ink">{filters?.from}</strong> →{' '}
                     <strong className="text-spa-ink">{filters?.to}</strong> ({timezone})
                 </span>
-                <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="rounded-lg border border-spa-border bg-spa-surface px-3 py-1.5 text-xs font-medium text-spa-ink hover:bg-spa-sand"
-                >
-                    Đăng xuất
-                </button>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -233,15 +251,16 @@ export default function Dashboard({
                 </form>
 
                 <div className={`mt-5 overflow-x-auto transition-opacity ${reloading ? 'opacity-60' : ''}`}>
-                    <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[780px] border-collapse text-left text-sm">
                         <thead>
                             <tr className="border-b border-spa-border text-xs uppercase tracking-wider text-spa-muted">
                                 <th className="py-2.5 pr-3">Mã đơn</th>
                                 <th className="py-2.5 pr-3">Khách hàng</th>
                                 <th className="py-2.5 pr-3">Dịch vụ / KTV</th>
                                 <th className="py-2.5 pr-3">Giờ hẹn</th>
-                                <th className="py-2.5 pr-3">Tiền cọc</th>
-                                <th className="py-2.5">Trạng thái</th>
+                                <th className="py-2.5 pr-3">Tổng / Cọc</th>
+                                <th className="py-2.5 pr-3">Trạng thái</th>
+                                <th className="py-2.5">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -251,7 +270,12 @@ export default function Dashboard({
                                     return (
                                         <tr key={row.id} className="border-b border-spa-border/70">
                                             <td className="py-3 pr-3 font-mono text-xs font-semibold text-spa-ink">
-                                                {row.booking_code}
+                                                <div>{row.booking_code}</div>
+                                                {row.discount_amount > 0 && row.voucher_code && (
+                                                    <span className="mt-0.5 inline-block rounded bg-spa-sand px-1.5 py-0.5 text-[10px] font-semibold text-spa-primary">
+                                                        {row.voucher_code} (-{formatVND(row.discount_amount)})
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="py-3 pr-3">
                                                 <div className="font-medium text-spa-ink">{row.customer_name}</div>
@@ -264,18 +288,41 @@ export default function Dashboard({
                                             <td className="py-3 pr-3 text-xs tabular-nums text-spa-ink">
                                                 {row.start_at_local}
                                             </td>
-                                            <td className="py-3 pr-3 font-semibold tabular-nums text-spa-ink">
-                                                {formatVND(row.deposit_amount)}
+                                            <td className="py-3 pr-3 text-xs tabular-nums">
+                                                <div className="font-semibold text-spa-ink">{formatVND(row.total_amount)}</div>
+                                                <div className="text-spa-muted">Cọc: {formatVND(row.deposit_amount)}</div>
+                                            </td>
+                                            <td className="py-3 pr-3">
+                                                <Badge tone={meta.tone}>{meta.label}</Badge>
                                             </td>
                                             <td className="py-3">
-                                                <Badge tone={meta.tone}>{meta.label}</Badge>
+                                                {row.status === 'confirmed' ? (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setConfirmAction({ type: 'complete', booking: row })}
+                                                            className="rounded-md bg-spa-primary px-2.5 py-1 text-xs font-semibold text-white hover:opacity-95"
+                                                        >
+                                                            Hoàn thành
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setConfirmAction({ type: 'no-show', booking: row })}
+                                                            className="rounded-md border border-spa-border bg-spa-cream px-2.5 py-1 text-xs font-semibold text-spa-ink hover:bg-spa-sand"
+                                                        >
+                                                            Không đến
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-spa-muted">—</span>
+                                                )}
                                             </td>
                                         </tr>
                                     );
                                 })
                             ) : (
                                 <tr>
-                                    <td colSpan={6} className="py-8 text-center text-sm text-spa-muted">
+                                    <td colSpan={7} className="py-8 text-center text-sm text-spa-muted">
                                         Không có lịch hẹn phù hợp với bộ lọc hiện tại.
                                     </td>
                                 </tr>
@@ -317,6 +364,47 @@ export default function Dashboard({
                     </nav>
                 )}
             </section>
+
+            {confirmAction && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-spa-ink/50 p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="booking-action-title"
+                    onClick={(e) => e.target === e.currentTarget && !acting && setConfirmAction(null)}
+                >
+                    <div className="w-full max-w-md rounded-2xl border border-spa-border bg-spa-surface p-5 shadow-xl space-y-4">
+                        <h2 id="booking-action-title" className="font-serif text-lg font-semibold text-spa-ink">
+                            {confirmAction.type === 'complete'
+                                ? 'Xác nhận hoàn thành dịch vụ'
+                                : 'Xác nhận khách không đến'}
+                        </h2>
+                        <p className="text-sm text-spa-muted">
+                            {confirmAction.type === 'complete'
+                                ? `Đơn ${confirmAction.booking.booking_code} sẽ chuyển sang Hoàn tất và tự động cộng điểm tích lũy (1 điểm / 10.000đ) nếu khách có tài khoản.`
+                                : `Đơn ${confirmAction.booking.booking_code} sẽ chuyển sang Không đến (no_show). Hệ thống sẽ KHÔNG cộng điểm, KHÔNG hoàn cọc và KHÔNG nhả lượt voucher.`}
+                        </p>
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                disabled={acting}
+                                onClick={() => setConfirmAction(null)}
+                                className="rounded-lg border border-spa-border bg-spa-cream px-4 py-2 text-sm font-medium text-spa-ink hover:bg-spa-sand"
+                            >
+                                Hủy
+                            </button>
+                            <button
+                                type="button"
+                                disabled={acting}
+                                onClick={executeConfirmedAction}
+                                className="rounded-lg bg-spa-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                            >
+                                {acting ? 'Đang xử lý...' : 'Xác nhận'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </AdminLayout>
     );
 }

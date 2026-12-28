@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\VoucherController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BookingCheckoutController;
@@ -51,4 +53,14 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/bookings/{booking:booking_code}/complete', [DashboardController::class, 'complete'])->name('bookings.complete');
+    Route::post('/bookings/{booking:booking_code}/no-show', [DashboardController::class, 'noShow'])->name('bookings.no-show');
+    Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+    Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+
+    Route::middleware('owner')->group(function () {
+        Route::post('/vouchers', [VoucherController::class, 'store'])->name('vouchers.store');
+        Route::put('/vouchers/{voucher}', [VoucherController::class, 'update'])->name('vouchers.update');
+        Route::patch('/vouchers/{voucher}/toggle', [VoucherController::class, 'toggle'])->name('vouchers.toggle');
+    });
 });

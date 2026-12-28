@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 
-const UPCOMING_NAV = [
-    { label: 'Dịch vụ', phase: 'P1' },
-    { label: 'Nhân viên & Ca làm', phase: 'P1' },
-    { label: 'Lịch hẹn', phase: 'P3' },
-    { label: 'Sổ cái cọc & Thanh toán', phase: 'P4' },
+const NAV_ITEMS = [
+    { href: '/admin', label: 'Tổng quan', match: (url) => url === '/admin' || url.startsWith('/admin?') },
+    { href: '/admin/vouchers', label: 'Voucher', match: (url) => url.startsWith('/admin/vouchers') },
+    { href: '/admin/customers', label: 'Khách hàng', match: (url) => url.startsWith('/admin/customers') },
 ];
 
 export default function AdminLayout({ title = 'Quản trị', children }) {
     const { url, props } = usePage();
-    const { business, auth, flash } = props;
+    const { business, auth, flash, errors } = props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
     useEffect(() => {
@@ -37,7 +36,7 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                     onClick={() => setSidebarOpen(false)}
                     className="font-serif text-lg font-semibold text-spa-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
                 >
-                    {business?.name ?? 'Mộc Yên Spa'}
+                    {business?.name ?? 'Mộc Nhiên Spa'}
                 </Link>
                 <button
                     type="button"
@@ -52,42 +51,39 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
             </div>
 
             <nav aria-label="Menu quản trị" className="flex-1 space-y-1 p-4">
-                <Link
-                    href="/admin"
-                    onClick={() => setSidebarOpen(false)}
-                    className={`flex min-h-[44px] items-center rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary ${url.startsWith('/admin')
-                        ? 'bg-spa-primary text-white'
-                        : 'text-spa-ink hover:bg-spa-sand'
-                        }`}
-                >
-                    Tổng quan
-                </Link>
-
-                <div className="pt-4">
-                    <p className="px-3.5 pb-1.5 text-xs font-semibold uppercase tracking-wider text-spa-muted">
-                        Sắp mở khóa
-                    </p>
-                    {UPCOMING_NAV.map((item) => (
-                        <div
-                            key={item.label}
-                            aria-disabled="true"
-                            className="flex min-h-[40px] cursor-not-allowed items-center justify-between rounded-lg px-3.5 py-2 text-sm text-spa-muted/80"
+                {NAV_ITEMS.map((item) => {
+                    const active = item.match(url);
+                    return (
+                        <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setSidebarOpen(false)}
+                            className={`flex min-h-[44px] items-center rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary ${
+                                active
+                                    ? 'bg-spa-primary text-white'
+                                    : 'text-spa-ink hover:bg-spa-sand'
+                            }`}
                         >
-                            <span>{item.label}</span>
-                            <span className="rounded border border-spa-border bg-spa-sand px-1.5 py-0.5 text-[11px] font-medium text-spa-muted">
-                                {item.phase}
-                            </span>
-                        </div>
-                    ))}
-                </div>
+                            {item.label}
+                        </Link>
+                    );
+                })}
             </nav>
 
-            <div className="border-t border-spa-border p-4">
+            <div className="space-y-2 border-t border-spa-border p-4">
                 <Link
                     href="/"
-                    className="flex min-h-[44px] items-center justify-center rounded-lg border border-spa-border bg-spa-cream px-3 py-2 text-sm font-medium text-spa-ink transition-colors hover:bg-spa-sand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
+                    className="flex min-h-[40px] items-center justify-center rounded-lg border border-spa-border bg-spa-cream px-3 py-2 text-sm font-medium text-spa-ink transition-colors hover:bg-spa-sand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
                 >
-                    Xem trang khách
+                    Trang chủ
+                </Link>
+                <Link
+                    href="/logout"
+                    method="post"
+                    as="button"
+                    className="flex w-full min-h-[40px] items-center justify-center rounded-lg border border-spa-border bg-spa-surface px-3 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                >
+                    Đăng xuất
                 </Link>
             </div>
         </div>
@@ -95,12 +91,10 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
 
     return (
         <div className="flex min-h-screen bg-spa-cream text-spa-ink">
-            {/* Sidebar cố định trên màn lớn */}
             <aside className="hidden w-64 shrink-0 border-r border-spa-border lg:block">
                 {sidebarContent}
             </aside>
 
-            {/* Drawer di động */}
             {sidebarOpen && (
                 <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Menu quản trị">
                     <div
@@ -139,6 +133,7 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                         </span>
                         <span className="truncate max-w-[140px]">
                             {auth?.user?.name ?? 'Chưa đăng nhập'}
+                            {auth?.user?.role && ` (${auth.user.role})`}
                         </span>
                     </div>
                 </header>
@@ -149,9 +144,9 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                             {flash.success}
                         </div>
                     )}
-                    {flash?.error && (
+                    {(flash?.error || errors?.booking) && (
                         <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
-                            {flash.error}
+                            {flash?.error || errors?.booking}
                         </div>
                     )}
                     {children}

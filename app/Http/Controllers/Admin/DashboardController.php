@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Booking\CompleteBookingAction;
+use App\Actions\Booking\MarkNoShowAction;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
@@ -10,9 +12,11 @@ use App\Models\Booking;
 use App\Models\Business;
 use App\Models\Payment;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 class DashboardController extends Controller
 {
@@ -98,6 +102,9 @@ class DashboardController extends Controller
                 'start_at_utc',
                 'end_at_utc',
                 'status',
+                'subtotal_amount',
+                'discount_amount',
+                'voucher_code',
                 'total_amount',
                 'deposit_amount',
             ])
@@ -115,6 +122,9 @@ class DashboardController extends Controller
                     ->setTimezone($timezone)
                     ->format('H:i d/m/Y'),
                 'status' => $booking->status->value,
+                'subtotal_amount' => $booking->subtotal_amount ?? $booking->total_amount,
+                'discount_amount' => (int) ($booking->discount_amount ?? 0),
+                'voucher_code' => $booking->voucher_code,
                 'total_amount' => $booking->total_amount,
                 'deposit_amount' => $booking->deposit_amount,
             ]);
@@ -145,5 +155,31 @@ class DashboardController extends Controller
         }
 
         return $value;
+    }
+
+    public function complete(Request $request, Booking $booking, CompleteBookingAction $action): RedirectResponse
+    {
+        try {
+            $result = $action->execute($booking->booking_code, $request->user()?->id);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['booking' => $e->getMessage()]);
+        }
+
+        $message = $result['points_awarded'] > 0
+            ? "Đã hoàn thành đơn {$booking->booking_code} và cộng {$result['points_awarded']} điểm tích lũy."
+            : "Đã hoàn thành đơn {$booking->booking_code}.";
+
+        return back()->with('success', $message);
+    }
+
+    public function noShow(Request $request, Booking $booking, MarkNoShowAction $action): RedirectResponse
+    {
+        try {
+            $action->execute($booking->booking_code, $request->user()?->id);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['booking' => $e->getMessage()]);
+        }
+
+        return back()->with('success', "Đã đánh dấu không đến cho đơn {$booking->booking_code}.");
     }
 }
