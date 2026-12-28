@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\MembershipTier;
+use App\Models\Business;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -28,14 +30,15 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $business = Business::query()->first(['name', 'timezone']);
+        $tier = $user?->membership_tier ?? MembershipTier::Member;
 
         return [
             ...parent::share($request),
-            'appName' => 'Mộc Nhiên Spa',
+            'appName' => $business?->name ?? 'Mộc Nhiên Spa',
             'business' => [
-                // shortcut: cấu hình tạm cho P0-04; chuyển sang đọc bảng businesses ở P1-02
-                'name' => 'Mộc Nhiên Spa',
-                'timezone' => 'Asia/Ho_Chi_Minh',
+                'name' => $business?->name ?? 'Mộc Nhiên Spa',
+                'timezone' => $business?->timezone ?? 'Asia/Ho_Chi_Minh',
                 'currency' => 'VND',
             ],
             'auth' => [
@@ -43,8 +46,11 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
-                    // shortcut: bổ sung cột role & phân quyền thật ở P1-01
-                    'role' => $user->role ?? null,
+                    'phone' => $user->phone,
+                    'role' => $user->role?->value,
+                    'loyalty_points' => (int) ($user->loyalty_points ?? 0),
+                    'membership_tier' => $tier->value,
+                    'membership_tier_label' => $tier->label(),
                 ] : null,
             ],
             'flash' => [

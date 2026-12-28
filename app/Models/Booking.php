@@ -13,6 +13,7 @@ class Booking extends Model
         'business_id',
         'service_id',
         'staff_profile_id',
+        'user_id',
         'customer_id',
         'booking_code',
         'customer_name',
@@ -52,6 +53,11 @@ class Booking extends Model
     public function staffProfile(): BelongsTo
     {
         return $this->belongsTo(StaffProfile::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function statusLogs(): HasMany

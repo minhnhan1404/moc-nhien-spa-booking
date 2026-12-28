@@ -27,6 +27,7 @@ class CreateBookingAction
      *     customer_name: string,
      *     customer_phone: string,
      *     customer_email?: string|null,
+     *     user_id?: int|null,
      *     customer_id?: int|null,
      * }  $data
      */
@@ -73,6 +74,7 @@ class CreateBookingAction
                 'business_id' => $staff->business_id,
                 'service_id' => $service->id,
                 'staff_profile_id' => $staff->id,
+                'user_id' => $data['user_id'] ?? null,
                 'customer_id' => $data['customer_id'] ?? null,
                 'booking_code' => $this->generateBookingCode($startAtUtc),
                 'customer_name' => $data['customer_name'],
@@ -90,7 +92,7 @@ class CreateBookingAction
                 'from_status' => null,
                 'to_status' => BookingStatus::PendingPayment->value,
                 'reason' => 'Tạo giữ chỗ mới',
-                'changed_by' => $data['customer_id'] ?? null,
+                'changed_by' => $data['user_id'] ?? $data['customer_id'] ?? null,
             ]);
 
             $timezone = $staff->business?->timezone ?: 'Asia/Ho_Chi_Minh';

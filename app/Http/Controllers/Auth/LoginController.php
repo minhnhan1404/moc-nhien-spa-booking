@@ -36,7 +36,7 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
-        $defaultTarget = $user?->role?->canAccessAdmin() ? '/admin' : '/';
+        $defaultTarget = $user?->role?->canAccessAdmin() ? '/admin' : '/my-bookings';
 
         return redirect()->intended($defaultTarget);
     }

@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Http\Controllers\Customer;
+
+use App\Enums\BookingStatus;
+use App\Enums\MembershipTier;
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use App\Support\PhoneNumber;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ProfileController extends Controller
+{
+    public function show(Request $request): Response
+    {
+        $user = $request->user();
+        $tier = $user->membership_tier ?? MembershipTier::Member;
+        $nextTier = $tier->nextTier();
+        $points = (int) ($user->loyalty_points ?? 0);
+
+        $totalBookings = Booking::query()->where('user_id', $user->id)->count();
+        $upcomingBookings = Booking::query()
+            ->where('user_id', $user->id)
+            ->whereIn('status', [BookingStatus::PendingPayment->value, BookingStatus::Confirmed->value])
+            ->where('start_at_utc', '>=', CarbonImmutable::now('UTC'))
+            ->count();
+
+        return Inertia::render('Customer/Profile', [
+            'profile' => [
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone ?? '',
+                'loyalty_points' => $points,
+                'membership_tier' => $tier->value,
+                'membership_tier_label' => $tier->label(),
+                'current_threshold' => $tier->thresholdPoints(),
+                'next_tier_label' => $nextTier?->label(),
+                'next_tier_threshold' => $nextTier?->thresholdPoints(),
+            ],
+            'stats' => [
+                'total_bookings' => $totalBookings,
+                'upcoming_bookings' => $upcomingBookings,
+            ],
+        ]);
+    }
+
+    public function update(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        $request->merge([
+            'phone' => PhoneNumber::clean($request->input('phone')),
+        ]);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'string', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => PhoneNumber::rules(),
+        ], array_merge([
+            'name.required' => 'Vui lòng nhập họ tên.',
+            'email.required' => 'Vui lòng nhập email.',
+            'email.email' => 'Email không hợp lệ.',
+            'email.unique' => 'Email này đã được sử dụng bởi tài khoản khác.',
+        ], PhoneNumber::messages('phone')));
+
+        $user->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'phone' => $validated['phone'],
+        ]);
+
+        return back()->with('success', 'Đã cập nhật thông tin cá nhân.');
+    }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'confirmed', 'min:8'],
+        ], [
+            'current_password.required' => 'Vui lòng nhập mật khẩu hiện tại.',
+            'current_password.current_password' => 'Mật khẩu hiện tại không chính xác.',
+            'password.required' => 'Vui lòng nhập mật khẩu mới.',
+            'password.confirmed' => 'Xác nhận mật khẩu mới không khớp.',
+            'password.min' => 'Mật khẩu mới phải có ít nhất 8 ký tự.',
+        ]);
+
+        $request->user()->update([
+            'password' => $validated['password'],
+        ]);
+
+        $request->session()->regenerate();
+
+        return back()->with('success', 'Đã đổi mật khẩu thành công.');
+    }
+}

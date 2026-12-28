@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import HeroSlider from '@/Components/Booking/HeroSlider';
 import {
@@ -28,13 +28,16 @@ export default function Home({
     selectedSlotUtcRef.current = selectedSlotUtc;
     liveSlotsRef.current = liveSlots;
 
+    const { auth } = usePage().props;
+    const authUser = auth?.user;
+
     const form = useForm({
         service_id: selectedServiceId ?? '',
         staff_profile_id: selectedStaffId ?? '',
         start_at_utc: '',
-        customer_name: '',
-        customer_phone: '',
-        customer_email: '',
+        customer_name: authUser?.name ?? '',
+        customer_phone: authUser?.phone ?? '',
+        customer_email: authUser?.email ?? '',
     });
 
     const service = services.find((s) => s.id === selectedServiceId) || services[0];
@@ -351,6 +354,11 @@ export default function Home({
                         </div>
 
                         <form onSubmit={submitBooking} noValidate className="space-y-3.5">
+                            {authUser && (
+                                <p className="rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--elevated)', color: 'var(--muted)' }}>
+                                    Thông tin được điền từ tài khoản của bạn — có thể sửa nếu đặt hộ.
+                                </p>
+                            )}
                             {form.errors.start_at_utc && (
                                 <div role="alert" className="rounded-lg p-3 text-xs font-medium badge-cancelled">{form.errors.start_at_utc}</div>
                             )}
