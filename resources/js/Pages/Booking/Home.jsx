@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import PublicLayout from '@/Layouts/PublicLayout';
 import HeroSlider from '@/Components/Booking/HeroSlider';
@@ -19,9 +19,14 @@ export default function Home({
     slots = [],
 }) {
     const [selectedSlotUtc, setSelectedSlotUtc] = useState(null);
+    const [liveSlots, setLiveSlots] = useState(slots);
     const [slotsReloading, setSlotsReloading] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [toast, setToast] = useState(null);
+    const selectedSlotUtcRef = useRef(selectedSlotUtc);
+    const liveSlotsRef = useRef(liveSlots);
+    selectedSlotUtcRef.current = selectedSlotUtc;
+    liveSlotsRef.current = liveSlots;
 
     const form = useForm({
         service_id: selectedServiceId ?? '',
@@ -36,10 +41,52 @@ export default function Home({
     const staff = staffProfiles.find((s) => s.id === selectedStaffId) || staffProfiles[0];
     const dateObj = dates.find((d) => d.key === selectedDate) || dates[0];
     const effectiveSlot =
-        slots.find((s) => s.start_at_utc === selectedSlotUtc && s.status === 'available') ||
-        slots.find((s) => s.status === 'available') ||
-        slots[0];
+        liveSlots.find((s) => s.start_at_utc === selectedSlotUtc && s.status === 'available') ||
+        liveSlots.find((s) => s.status === 'available') ||
+        liveSlots[0];
     const deposit = service ? computeDeposit(service) : 0;
+
+    useEffect(() => {
+        setLiveSlots(slots);
+    }, [slots]);
+
+    useEffect(() => {
+        if (!window.Echo || !selectedStaffId || !selectedDate) return undefined;
+
+        const channelName = `slots.${selectedStaffId}.${selectedDate}`;
+        const channel = window.Echo.channel(channelName);
+
+        const applySlotEvent = (payload) => {
+            if (!payload?.start_time || !payload?.status) return;
+            const targetTime = payload.start_time;
+            const endTime = payload.end_time || payload.start_time;
+            const nextStatus = payload.status;
+            const isOverlapping = (slot) =>
+                slot.time >= targetTime && (slot.time < endTime || slot.time === targetTime);
+
+            setLiveSlots((prev) =>
+                prev.map((slot) => (isOverlapping(slot) ? { ...slot, status: nextStatus } : slot))
+            );
+
+            if (nextStatus === 'held' || nextStatus === 'booked') {
+                const affectedSlot = liveSlotsRef.current.find(
+                    (slot) => isOverlapping(slot) && slot.start_at_utc === selectedSlotUtcRef.current
+                );
+                if (affectedSlot) {
+                    setSelectedSlotUtc(null);
+                    setToast('Khung giờ bạn đang chọn vừa được người khác giữ hoặc đặt.');
+                }
+            }
+        };
+
+        channel.listen('SlotHeld', applySlotEvent);
+        channel.listen('SlotBooked', applySlotEvent);
+        channel.listen('SlotReleased', applySlotEvent);
+
+        return () => {
+            window.Echo.leave(channelName);
+        };
+    }, [selectedStaffId, selectedDate]);
 
     useEffect(() => {
         if (!toast) return undefined;
@@ -221,7 +268,7 @@ export default function Home({
                             </div>
 
                             <div id="slots-grid" className={`mt-3 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2.5 transition-opacity ${slotsReloading ? 'slots-reloading' : ''}`}>
-                                {slots.map((s) => {
+                                {liveSlots.map((s) => {
                                     if (s.status === 'held') {
                                         return (
                                             <button key={s.start_at_utc} type="button" disabled className="slot-held px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-center">
