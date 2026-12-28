@@ -6,10 +6,13 @@ use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Events\SlotBooked;
+use App\Jobs\GenerateReceiptPdfJob;
+use App\Jobs\SendBookingConfirmedMailJob;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\StaffProfile;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -167,6 +170,10 @@ class ProcessPaymentWebhookAction
                         $booking->end_at_utc,
                         $timezone
                     );
+                    Bus::chain([
+                        new GenerateReceiptPdfJob($booking->id),
+                        new SendBookingConfirmedMailJob($booking->id),
+                    ])->dispatch();
                 });
 
                 return [
@@ -233,6 +240,10 @@ class ProcessPaymentWebhookAction
                         $booking->end_at_utc,
                         $timezone
                     );
+                    Bus::chain([
+                        new GenerateReceiptPdfJob($booking->id),
+                        new SendBookingConfirmedMailJob($booking->id),
+                    ])->dispatch();
                 });
 
                 return [
