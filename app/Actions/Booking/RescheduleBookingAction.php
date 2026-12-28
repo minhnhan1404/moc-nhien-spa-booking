@@ -3,6 +3,8 @@
 namespace App\Actions\Booking;
 
 use App\Enums\BookingStatus;
+use App\Events\SlotBooked;
+use App\Events\SlotReleased;
 use App\Models\Booking;
 use App\Models\StaffProfile;
 use App\Services\AvailabilityService;
@@ -47,7 +49,7 @@ class RescheduleBookingAction
             }
 
             $booking = Booking::query()
-                ->with('service')
+                ->with(['service', 'business'])
                 ->whereKey($lookup->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -83,7 +85,9 @@ class RescheduleBookingAction
                 throw new RuntimeException('Khung giờ mới vừa có người giữ chỗ hoặc đã kín.');
             }
 
-            $oldStartIso = $booking->start_at_utc->toIso8601String();
+            $oldStartUtc = $booking->start_at_utc;
+            $oldEndUtc = $booking->end_at_utc;
+            $oldStartIso = $oldStartUtc->toIso8601String();
             $oldStaffId = $booking->staff_profile_id;
             $newEndUtc = $targetStartUtc->addMinutes($service->duration_minutes + $service->buffer_after_minutes);
 
@@ -100,6 +104,12 @@ class RescheduleBookingAction
                 'reason' => "rescheduled: {$note}",
                 'changed_by' => $changedBy,
             ]);
+
+            $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+            DB::afterCommit(static function () use ($oldStaffId, $oldStartUtc, $oldEndUtc, $targetStaff, $targetStartUtc, $newEndUtc, $timezone): void {
+                SlotReleased::dispatch($oldStaffId, $oldStartUtc, $oldEndUtc, $timezone);
+                SlotBooked::dispatch($targetStaff->id, $targetStartUtc, $newEndUtc, $timezone);
+            });
 
             return $booking->fresh();
         });

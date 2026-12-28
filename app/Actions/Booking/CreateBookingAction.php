@@ -3,6 +3,7 @@
 namespace App\Actions\Booking;
 
 use App\Enums\BookingStatus;
+use App\Events\SlotHeld;
 use App\Models\Booking;
 use App\Models\Service;
 use App\Models\StaffProfile;
@@ -91,6 +92,16 @@ class CreateBookingAction
                 'reason' => 'Tạo giữ chỗ mới',
                 'changed_by' => $data['customer_id'] ?? null,
             ]);
+
+            $timezone = $staff->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+            DB::afterCommit(static function () use ($booking, $timezone): void {
+                SlotHeld::dispatch(
+                    $booking->staff_profile_id,
+                    $booking->start_at_utc,
+                    $booking->end_at_utc,
+                    $timezone
+                );
+            });
 
             return $booking;
         });

@@ -4,6 +4,7 @@ namespace App\Actions\Booking;
 
 use App\Actions\Payment\IssueRefundAction;
 use App\Enums\BookingStatus;
+use App\Events\SlotReleased;
 use App\Models\Booking;
 use App\Models\StaffProfile;
 use App\Services\CancellationPolicyService;
@@ -34,6 +35,7 @@ class CancelBookingAction
                 ->firstOrFail();
 
             $booking = Booking::query()
+                ->with('business')
                 ->whereKey($lookup->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -71,6 +73,16 @@ class CancelBookingAction
                 'reason' => $logReason,
                 'changed_by' => $changedBy,
             ]);
+
+            $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+            DB::afterCommit(static function () use ($booking, $timezone): void {
+                SlotReleased::dispatch(
+                    $booking->staff_profile_id,
+                    $booking->start_at_utc,
+                    $booking->end_at_utc,
+                    $timezone
+                );
+            });
 
             return [
                 'booking' => $booking->fresh(),

@@ -5,6 +5,7 @@ namespace App\Actions\Payment;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Events\SlotBooked;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\StaffProfile;
@@ -63,7 +64,7 @@ class ProcessPaymentWebhookAction
                 ->firstOrFail();
 
             $booking = Booking::query()
-                ->with('service')
+                ->with(['service', 'business'])
                 ->whereKey($lookup->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -158,6 +159,16 @@ class ProcessPaymentWebhookAction
                     'changed_by' => null,
                 ]);
 
+                $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+                DB::afterCommit(static function () use ($booking, $timezone): void {
+                    SlotBooked::dispatch(
+                        $booking->staff_profile_id,
+                        $booking->start_at_utc,
+                        $booking->end_at_utc,
+                        $timezone
+                    );
+                });
+
                 return [
                     'outcome' => 'confirmed',
                     'http_status' => 200,
@@ -213,6 +224,16 @@ class ProcessPaymentWebhookAction
                     'reason' => "recovered_from_late_payment ({$provider}: {$payload['gateway_ref']})",
                     'changed_by' => null,
                 ]);
+
+                $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+                DB::afterCommit(static function () use ($booking, $timezone): void {
+                    SlotBooked::dispatch(
+                        $booking->staff_profile_id,
+                        $booking->start_at_utc,
+                        $booking->end_at_utc,
+                        $timezone
+                    );
+                });
 
                 return [
                     'outcome' => 'recovered_from_late_payment',
