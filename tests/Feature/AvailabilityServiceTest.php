@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Enums\BookingStatus;
 use App\Models\Booking;
 use App\Models\Business;
+use App\Models\BusinessHour;
 use App\Models\Service;
 use App\Models\StaffProfile;
+use App\Models\StaffSchedule;
 use App\Services\AvailabilityService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +30,7 @@ class AvailabilityServiceTest extends TestCase
         $this->business = Business::query()->create([
             'name' => 'Mộc Nhiên Spa',
             'timezone' => 'Asia/Ho_Chi_Minh',
+            'slot_interval_minutes' => 60,
         ]);
 
         $this->service = Service::query()->create([
@@ -47,6 +50,24 @@ class AvailabilityServiceTest extends TestCase
             'role_title' => 'KTV',
             'initials' => 'NH',
         ]);
+
+        $this->staff->services()->attach($this->service->id);
+        for ($dow = 0; $dow <= 6; $dow++) {
+            BusinessHour::query()->create([
+                'business_id' => $this->business->id,
+                'day_of_week' => $dow,
+                'is_open' => true,
+                'open_time' => '08:30:00',
+                'close_time' => '21:00:00',
+            ]);
+            StaffSchedule::query()->create([
+                'staff_profile_id' => $this->staff->id,
+                'day_of_week' => $dow,
+                'is_working' => true,
+                'start_time' => '08:30:00',
+                'end_time' => '21:00:00',
+            ]);
+        }
 
         $this->availability = new AvailabilityService();
     }
@@ -107,14 +128,15 @@ class AvailabilityServiceTest extends TestCase
     public function test_exclude_booking_id_frees_own_slot_for_reschedule(): void
     {
         $now = CarbonImmutable::parse('2026-12-28 00:00:00', 'UTC');
-        $own = $this->seedBooking('BK-OWN', '2026-12-28 07:00:00', '2026-12-28 08:15:00', BookingStatus::Confirmed);
+        // 07:30 UTC = 14:30 GMT+7 (matches 60m interval from 08:30)
+        $own = $this->seedBooking('BK-OWN', '2026-12-28 07:30:00', '2026-12-28 08:45:00', BookingStatus::Confirmed);
 
         $withOwn = collect($this->availability->getSlotsForDate('2026-12-28', 'Asia/Ho_Chi_Minh', $this->service, $this->staff->id, null, $now))
             ->keyBy('time');
-        $this->assertSame('booked', $withOwn['14:00']['status']);
+        $this->assertSame('booked', $withOwn['14:30']['status']);
 
         $withoutOwn = collect($this->availability->getSlotsForDate('2026-12-28', 'Asia/Ho_Chi_Minh', $this->service, $this->staff->id, $own->id, $now))
             ->keyBy('time');
-        $this->assertSame('available', $withoutOwn['14:00']['status']);
+        $this->assertSame('available', $withoutOwn['14:30']['status']);
     }
 }

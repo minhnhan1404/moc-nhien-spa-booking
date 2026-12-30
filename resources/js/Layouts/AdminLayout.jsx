@@ -63,6 +63,17 @@ const NAV_ITEMS = [
         ),
     },
     {
+        href: '/admin/staff',
+        label: 'Chuyên viên',
+        match: (url) => url.startsWith('/admin/staff'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 20a8 8 0 0 1 16 0" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
         href: '/admin/settings',
         label: 'Cài đặt',
         match: (url) => url.startsWith('/admin/settings'),
@@ -349,6 +360,15 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                             style={{ backgroundColor: 'var(--st-confirmed-bg)', borderColor: '#c3decb', color: 'var(--st-confirmed-fg)' }}
                         >
                             {flash.success}
+                        </div>
+                    )}
+                    {flash?.warning && (
+                        <div
+                            role="alert"
+                            className="mb-4 rounded-xl border px-4 py-3 text-sm font-medium"
+                            style={{ backgroundColor: 'var(--st-pending-bg)', borderColor: '#e9d29c', color: 'var(--st-pending-fg)' }}
+                        >
+                            {flash.warning}
                         </div>
                     )}
                     {(flash?.error || errors?.booking) && (

@@ -58,4 +58,14 @@ class Business extends Model
     {
         return $this->hasMany(CancellationPolicy::class);
     }
+
+    public function hours(): HasMany
+    {
+        return $this->hasMany(BusinessHour::class);
+    }
+
+    public function timeOffs(): HasMany
+    {
+        return $this->hasMany(TimeOff::class);
+    }
 }

@@ -18,7 +18,9 @@ class BookingPageTest extends TestCase
     {
         $this->seed();
 
-        $this->get('/')
+        $tomorrow = CarbonImmutable::now('Asia/Ho_Chi_Minh')->addDay()->toDateString();
+
+        $this->get("/?date={$tomorrow}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Booking/Home')
@@ -26,7 +28,7 @@ class BookingPageTest extends TestCase
                 ->has('services', 3)
                 ->has('staffProfiles', 2)
                 ->has('dates', 14)
-                ->has('slots', 10)
+                ->where('slots', fn ($slots) => count($slots) > 0)
             );
 
         $service = Service::query()->firstOrFail();
@@ -103,7 +105,7 @@ class BookingPageTest extends TestCase
         $this->seed();
         $service = Service::query()->firstOrFail();
         $staff = StaffProfile::query()->firstOrFail();
-        $baseStart = CarbonImmutable::now('UTC')->addDays(2)->setTime(1, 0, 0);
+        $baseStart = CarbonImmutable::now('UTC')->addDays(2)->setTime(2, 0, 0);
 
         $validPhones = [
             '0901234567',

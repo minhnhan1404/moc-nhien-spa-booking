@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PromoCampaignController;
 use App\Http\Controllers\Admin\ServiceCatalogController;
+use App\Http\Controllers\Admin\StaffScheduleController;
 use App\Http\Controllers\Admin\VoucherController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -79,10 +80,19 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
     Route::get('/campaigns', [PromoCampaignController::class, 'index'])->name('campaigns.index');
     Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
+    Route::get('/staff', [StaffScheduleController::class, 'index'])->name('staff.index');
     Route::get('/settings', [BusinessSettingController::class, 'show'])->name('settings.show');
 
     Route::middleware('owner')->group(function () {
         Route::put('/settings', [BusinessSettingController::class, 'update'])->name('settings.update');
+
+        Route::post('/staff', [StaffScheduleController::class, 'store'])->name('staff.store');
+        Route::put('/staff/{staff}', [StaffScheduleController::class, 'update'])->name('staff.update');
+        Route::patch('/staff/{staff}/toggle', [StaffScheduleController::class, 'toggle'])->name('staff.toggle');
+        Route::put('/staff/{staff}/schedules', [StaffScheduleController::class, 'updateSchedules'])->name('staff.schedules.update');
+        Route::put('/business-hours', [StaffScheduleController::class, 'updateBusinessHours'])->name('business-hours.update');
+        Route::post('/time-offs', [StaffScheduleController::class, 'storeTimeOff'])->name('time-offs.store');
+        Route::delete('/time-offs/{timeOff}', [StaffScheduleController::class, 'destroyTimeOff'])->name('time-offs.destroy');
 
         Route::post('/services', [ServiceCatalogController::class, 'store'])->name('services.store');
         Route::put('/services/{service}', [ServiceCatalogController::class, 'update'])->name('services.update');

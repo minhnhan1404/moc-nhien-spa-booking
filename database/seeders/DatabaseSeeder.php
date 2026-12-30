@@ -5,9 +5,11 @@ namespace Database\Seeders;
 use App\Enums\MembershipTier;
 use App\Enums\VoucherDiscountType;
 use App\Models\Business;
+use App\Models\BusinessHour;
 use App\Models\CancellationPolicy;
 use App\Models\Service;
 use App\Models\StaffProfile;
+use App\Models\StaffSchedule;
 use App\Models\Voucher;
 use Illuminate\Database\Seeder;
 
@@ -131,6 +133,31 @@ class DatabaseSeeder extends Seeder
                 ['code' => $voucher['code']],
                 array_merge($voucher, ['business_id' => $business->id])
             );
+        }
+
+        for ($dow = 0; $dow <= 6; $dow++) {
+            BusinessHour::query()->updateOrCreate(
+                ['business_id' => $business->id, 'day_of_week' => $dow],
+                ['is_open' => true, 'open_time' => '08:30:00', 'close_time' => '21:00:00']
+            );
+        }
+
+        $allServiceIds = Service::query()->where('business_id', $business->id)->pluck('id')->all();
+        $allStaff = StaffProfile::query()->where('business_id', $business->id)->get();
+        foreach ($allStaff as $staff) {
+            $staff->services()->syncWithoutDetaching($allServiceIds);
+            for ($dow = 0; $dow <= 6; $dow++) {
+                StaffSchedule::query()->updateOrCreate(
+                    ['staff_profile_id' => $staff->id, 'day_of_week' => $dow],
+                    [
+                        'is_working' => true,
+                        'start_time' => '08:30:00',
+                        'end_time' => '21:00:00',
+                        'break_start_time' => null,
+                        'break_end_time' => null,
+                    ]
+                );
+            }
         }
     }
 }

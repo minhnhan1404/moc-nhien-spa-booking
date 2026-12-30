@@ -25,7 +25,11 @@ class CancelBookingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(CarbonImmutable::parse('2026-12-30 03:00:00', 'UTC'));
         $this->seed();
+        // Relative-hour cancellation tests (2h/12h/30h from now) must pass at any clock hour.
+        \App\Models\BusinessHour::query()->update(['is_open' => true, 'open_time' => '00:00:00', 'close_time' => '23:59:00']);
+        \App\Models\StaffSchedule::query()->update(['is_working' => true, 'start_time' => '00:00:00', 'end_time' => '23:59:00']);
     }
 
     private function createBookingHoursFromNow(int $hours, bool $confirmed = true): Booking
@@ -33,10 +37,11 @@ class CancelBookingTest extends TestCase
         $service = Service::query()->firstOrFail();
         $staff = StaffProfile::query()->firstOrFail();
 
+        $startUtc = CarbonImmutable::now('UTC')->addHours($hours);
         $booking = (new CreateBookingAction())->execute([
             'service_id' => $service->id,
             'staff_profile_id' => $staff->id,
-            'start_at_utc' => CarbonImmutable::now('UTC')->addHours($hours),
+            'start_at_utc' => $startUtc,
             'customer_name' => 'Khách Hủy',
             'customer_phone' => '0901234567',
         ]);

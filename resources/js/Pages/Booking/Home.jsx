@@ -233,7 +233,12 @@ export default function Home({
                                             type="button"
                                             role="radio"
                                             aria-checked={selected}
-                                            onClick={() => svc.id !== service.id && reloadSlots({ service_id: svc.id })}
+                                            onClick={() => {
+                                                if (svc.id === service.id) return;
+                                                const eligible = staffProfiles.filter((st) => !st.service_ids || st.service_ids.includes(svc.id));
+                                                const nextStaffId = eligible.some((st) => st.id === staff.id) ? staff.id : (eligible[0]?.id ?? staff.id);
+                                                reloadSlots({ service_id: svc.id, staff_id: nextStaffId });
+                                            }}
                                             className={`focus-ring w-full text-left theme-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${selected ? 'fx-pop' : ''}`}
                                             style={selected ? { border: '2px solid var(--primary)' } : undefined}
                                         >
@@ -281,7 +286,9 @@ export default function Home({
                         <section aria-labelledby="sec-staff">
                             <h2 id="sec-staff" className="theme-heading text-lg font-bold mb-3">2. Chọn nhân viên / chuyên viên</h2>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {staffProfiles.map((st) => {
+                                {staffProfiles
+                                    .filter((st) => !st.service_ids || st.service_ids.includes(service.id))
+                                    .map((st) => {
                                     const selected = st.id === staff.id;
                                     return (
                                         <button

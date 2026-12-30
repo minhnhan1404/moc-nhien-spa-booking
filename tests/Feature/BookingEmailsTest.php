@@ -303,7 +303,7 @@ class BookingEmailsTest extends TestCase
         Queue::fake([SendBookingCancelledMailJob::class]);
 
         $booking = $this->createBooking(
-            CarbonImmutable::now('UTC')->addDays(2)->setTime(14, 0),
+            CarbonImmutable::now('UTC')->addDays(2)->setTime(7, 0),
             'rollback@yahoo.com',
             null,
             null,

@@ -58,6 +58,8 @@ class CreateBookingActionTest extends TestCase
             'deposit_type' => 'percent',
             'deposit_value' => 30,
         ]);
+
+        $this->staff->services()->attach([$this->fixedService->id, $this->percentService->id]);
     }
 
     public function test_creates_pending_booking_with_server_computed_amounts_and_status_log(): void

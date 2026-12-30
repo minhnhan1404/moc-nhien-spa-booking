@@ -20,7 +20,11 @@ class RescheduleBookingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(CarbonImmutable::parse('2026-12-30 03:00:00', 'UTC'));
         $this->seed();
+        // Relative-hour reschedule tests must pass at any clock hour.
+        \App\Models\BusinessHour::query()->update(['is_open' => true, 'open_time' => '00:00:00', 'close_time' => '23:59:00']);
+        \App\Models\StaffSchedule::query()->update(['is_working' => true, 'start_time' => '00:00:00', 'end_time' => '23:59:00']);
     }
 
     private function createBookingHoursFromNow(int $hours, ?StaffProfile $staff = null, bool $confirmed = true): Booking

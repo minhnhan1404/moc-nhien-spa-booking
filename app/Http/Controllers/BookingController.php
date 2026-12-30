@@ -46,9 +46,11 @@ class BookingController extends Controller
             ]);
 
         $staffProfiles = $business->staffProfiles()
+            ->with('services:id')
             ->where('is_active', true)
+            ->orderBy('sort_order')
             ->orderBy('id')
-            ->get(['id', 'name', 'role_title', 'initials']);
+            ->get(['id', 'name', 'role_title', 'initials', 'bio']);
 
         $advanceDays = max(1, min(30, (int) ($business->booking_advance_days ?: 7)));
         $dates = $availability->upcomingDates($timezone, $advanceDays);
@@ -96,6 +98,8 @@ class BookingController extends Controller
                 'name' => $st->name,
                 'role' => $st->role_title,
                 'initials' => $st->initials,
+                'bio' => $st->bio,
+                'service_ids' => $st->services->pluck('id')->values()->all(),
             ])->values(),
             'dates' => $dates,
             'selectedDate' => $selectedDate,

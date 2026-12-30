@@ -14,6 +14,7 @@ use App\Models\StaffProfile;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\VoucherRedemption;
+use App\Services\AvailabilityService;
 use App\Services\VoucherService;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
@@ -84,7 +85,18 @@ class CreateBookingAction
             $endAtUtc = $startAtUtc->addMinutes($service->duration_minutes + $service->buffer_after_minutes);
             $nowUtc = CarbonImmutable::now('UTC');
 
-            $hasOverlap = Booking::query()
+            if (! $staff->services()->whereKey($service->id)->exists()) {
+                throw new RuntimeException('Chuyên viên hiện không đảm nhận dịch vụ này.');
+            }
+
+            $timezone = $staff->business?->timezone ?: 'Asia/Ho_Chi_Minh';
+            $scheduleError = app(AvailabilityService::class)->validateSlotAllowed($staff, $service, $startAtUtc, $timezone);
+            if ($scheduleError !== null) {
+                throw new RuntimeException($scheduleError);
+            }
+
+            $maxPerSlot = max(1, (int) ($staff->business?->max_bookings_per_staff_slot ?: 1));
+            $overlapCount = Booking::query()
                 ->where('staff_profile_id', $staff->id)
                 ->where(function ($query) use ($nowUtc): void {
                     $query->where('status', BookingStatus::Confirmed->value)
@@ -95,9 +107,9 @@ class CreateBookingAction
                 })
                 ->where('start_at_utc', '<', $endAtUtc)
                 ->where('end_at_utc', '>', $checkStartUtc)
-                ->exists();
+                ->count();
 
-            if ($hasOverlap) {
+            if ($overlapCount >= $maxPerSlot) {
                 throw new RuntimeException('Khung giờ này vừa có người giữ chỗ hoặc đã kín.');
             }
 
