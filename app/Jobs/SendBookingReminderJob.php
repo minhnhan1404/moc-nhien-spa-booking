@@ -3,13 +3,15 @@
 namespace App\Jobs;
 
 use App\Enums\BookingStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\PaymentType;
 use App\Mail\BookingReminderMail;
 use App\Models\Booking;
 use App\Models\NotificationLog;
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class SendBookingReminderJob implements ShouldQueue
 {
@@ -36,25 +38,23 @@ class SendBookingReminderJob implements ShouldQueue
             return;
         }
 
-        $alreadySent = NotificationLog::query()
-            ->where('booking_id', $booking->id)
-            ->where('type', $this->type)
-            ->exists();
-
-        if ($alreadySent) {
+        $log = NotificationLog::claim($booking->id, $this->type, $booking->customer_email);
+        if ($log === null) {
             return;
         }
 
-        Mail::to($booking->customer_email)->send(
-            new BookingReminderMail($booking, $this->type)
-        );
+        $paidDepositAmount = (int) $booking->payments()
+            ->where('type', PaymentType::Deposit->value)
+            ->where('status', PaymentStatus::Succeeded->value)
+            ->sum('amount');
 
-        NotificationLog::query()->create([
-            'booking_id' => $booking->id,
-            'type' => $this->type,
-            'channel' => 'mail',
-            'recipient' => $booking->customer_email,
-            'sent_at_utc' => CarbonImmutable::now('UTC'),
-        ]);
+        try {
+            Mail::to($booking->customer_email)->send(
+                new BookingReminderMail($booking, $this->type, $paidDepositAmount)
+            );
+        } catch (Throwable $e) {
+            $log->delete();
+            throw $e;
+        }
     }
 }

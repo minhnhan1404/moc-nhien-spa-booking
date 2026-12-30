@@ -1,56 +1,50 @@
 # HANDOFF — Mộc Nhiên Spa Booking System
 
 - **Cập nhật:** 30/12/2026
-- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · HEAD `891792e` (các thay đổi **P8-01** bên dưới **chưa commit**)
+- **Repo / Branch / HEAD:** `https://github.com/minhnhan1404/moc-nhien-spa-booking.git` · branch `main` · P8-01 đã commit (các thay đổi **P8-02** bên dưới **chưa commit**)
 - **Môi trường:** Laragon (`http://booking-system.test`), MySQL 8 **InnoDB** (`booking_system`), PHP 8.2.12, Laravel 12, React 19, Inertia.js, Laravel Reverb `v1.15.0`, DomPDF `v3.1.2`, `nesbot/carbon` `3.17.0`
 - **Quy ước:** Múi giờ UTC ↔ `Asia/Ho_Chi_Minh` (`GMT+7`). Xóa `public\hot` (nếu có) trước khi `npm run build` + `php artisan view:clear`.
 
-## Đã commit trước đó (`891792e`)
-- `891792e thong tin khach hang p2` (P7-03: `EnsureOwnerRole`, `CompleteBookingAction`, `MarkNoShowAction`, `Admin/VoucherController`, `Admin/CustomerController`, `AdminLayout.jsx`, `Dashboard.jsx`, `Vouchers/Index.jsx`, `Customers/Index.jsx`, `AdminVoucherAndCustomerTest.php` — 80 passed / 495 assertions, `composer audit` 0 advisories)
-- `a834b29 thong tin khach hang` (P7-02: `loyalty_point_logs`, `vouchers`, `voucher_redemptions`, `VoucherService`, `AwardLoyaltyPointsAction`, `POST /vouchers/preview`, UI voucher, Seeder `CHAO10`/`THANTHIET50`/`VIP100`)
-- `35603cf cap nhat them bang khach vang lai` (P7-01: Đăng ký, `/profile`, `/my-bookings`, Header Auth, `MembershipTier`, `PhoneNumber`, auto-fill `Home.jsx`)
+## Đã hoàn tất trước đó
+- **P8-01 (đã migrate `[8] Ran` & commit):** Xác thực email đăng ký bằng OTP 6 ký tự chữ & số qua Queue (`email_verification_codes`, `EmailVerificationCode`, `SendEmailOtpAction`, `VerifyEmailOtpAction`, `EmailVerificationOtpMail`, `EnsureEmailVerified`, `VerifyEmail.jsx`). Tất cả 6 test `EmailOtpVerificationTest` đã **PASS**.
+- **P7-03 (`891792e`):** Phân quyền `owner` vs `staff`, `CompleteBookingAction`, `MarkNoShowAction`, CRUD Voucher (không xóa cứng), `/admin/customers`.
+- **P7-02 (`a834b29`):** `loyalty_point_logs`, `vouchers`, `voucher_redemptions`, `VoucherService`, `AwardLoyaltyPointsAction`, `POST /vouchers/preview`.
+- **P7-01 (`35603cf`):** Đăng ký, `/profile`, `/my-bookings`, `MembershipTier`, `PhoneNumber`.
 
-## Đang hoàn thiện — P8-01: Xác thực email OTP 6 ký tự (chưa commit)
-1. **Database & Model:**
-   - `database/migrations/2026_12_30_000001_create_email_verification_codes_table.php` (InnoDB, `code_hash` string 64, `expires_at_utc`, `attempts` default 0, `sent_at_utc`, `consumed_at_utc` nullable, index `(user_id, consumed_at_utc)`).
-   - `app/Models/EmailVerificationCode.php` (ẩn `code_hash`, cast `*_utc` sang `datetime`, quan hệ `belongsTo(User::class)`).
-   - `User.php`: không đưa `email_verified_at` vào `$fillable`.
-2. **Actions & Mailable (Queue):**
-   - `app/Actions/Auth/SendEmailOtpAction.php` (bảng ký tự `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` dùng `random_int(0, 31)`, HMAC-SHA256 từ `config('app.key')`, `DB::transaction()` khóa `users`, cooldown 60s, vô hiệu mã cũ, queue mail sau `DB::afterCommit()`, không log mã thô).
-   - `app/Actions/Auth/VerifyEmailOtpAction.php` (chuẩn hóa uppercase & bỏ khoảng trắng, `DB::transaction()` khóa `users`, `hash_equals`, return mảng lỗi để commit tăng `attempts`, khóa mã sau 5 lần sai, gán tường minh `email_verified_at`).
-   - `app/Mail/EmailVerificationOtpMail.php` (`implements ShouldQueue`) + `resources/views/emails/auth/verification-otp.blade.php` & `verification-otp-text.blade.php`.
-3. **Middleware, Routes & Controllers:**
-   - `app/Http/Middleware/EnsureEmailVerified.php` (alias `'email.verified'` trong `bootstrap/app.php`; chưa login → `/login`, chưa verify → `/verify-email` hoặc `403` JSON).
-   - `app/Http/Controllers/Auth/EmailVerificationController.php` (`GET /verify-email`, `POST /verify-email` `throttle:10,1`, `POST /verify-email/resend` `throttle:5,1`).
-   - Gắn `'email.verified'` cho `/profile`, `/profile/password`, `/my-bookings` (giữ `['auth', 'admin']` cho `/admin/*`).
-   - `RegisterController.php`: tạo user chưa verify, gọi `SendEmailOtpAction`, redirect `/verify-email`.
-   - `LoginController.php`: `customer` chưa verify → redirect `/verify-email`.
-   - `HandleInertiaRequests.php`: chia sẻ `auth.user.email_verified` & `flash.retry_after`.
-   - `VoucherService.php`: voucher `min_tier !== null` yêu cầu `$user->hasVerifiedEmail()`.
-   - `.env.example`: cập nhật `MAIL_FROM_ADDRESS="no-reply@mocnhienspa.test"` và thêm comment mẫu SMTP (không có secret thật).
-4. **Frontend React:**
-   - `resources/js/Pages/Auth/VerifyEmail.jsx` (1 ô 6 ký tự, `autoComplete="one-time-code"`, tự uppercase & bỏ khoảng trắng, `useForm`, `noValidate`, `aria-invalid`, `role="alert"`, đếm ngược cooldown có `clearInterval`, nút Đăng xuất).
-   - `resources/js/Layouts/PublicLayout.jsx` (thanh nhắc nhỏ khi đã đăng nhập nhưng chưa `email_verified`, dẫn tới `/verify-email`).
-5. **Tests:**
-   - `tests/Feature/EmailOtpVerificationTest.php` (6 test mới).
-   - `tests/Feature/CustomerAuthAndProfileTest.php` (cập nhật 2 assertion redirect sau `/register` sang `/verify-email`).
+## Mới hoàn tất — P8-02: Email giao dịch đặt lịch (chưa commit)
+1. **Chống gửi trùng nguyên tử (`app/Models/NotificationLog.php`):**
+   - Thêm `NotificationLog::claim(int $bookingId, string $type, string $recipient): ?self` bắt an toàn `UniqueConstraintViolationException` và `QueryException` duplicate key (`23000` / `1062` MySQL / `19` SQLite).
+   - Cả 3 job email giữ slot trước khi gửi và xóa claim nếu `Mail::send()` ném lỗi để Queue retry (`$tries = 3`) hoạt động đúng.
+   - Giữ nguyên schema `notification_logs` hiện có (`UNIQUE(booking_id, type)`, không thêm cột/migration mới).
+2. **Xác nhận đặt lịch kèm PDF (`BookingConfirmedMail`, `SendBookingConfirmedMailJob`, `booking-confirmed*.blade.php`):**
+   - Bổ sung bản plain-text `resources/views/emails/booking-confirmed-text.blade.php`.
+   - Hiển thị giá gốc, mã voucher, số tiền giảm (khi `discount_amount > 0`), tổng sau giảm, tiền cọc đã thanh toán, **còn lại thanh toán tại tiệm**, nút **Signed URL** (`bookings.checkout`, hạn 7 ngày) và đính kèm PDF (nếu file tồn tại trên disk `local`).
+   - `CreateBookingAction.php` (đơn giảm 100%) và `ProcessPaymentWebhookAction.php`: chỉ chain `SendBookingConfirmedMailJob` khi `customer_email` không rỗng; nếu không có email chỉ dispatch `GenerateReceiptPdfJob`.
+3. **Hủy lịch & hoàn cọc (`BookingCancelledMail`, `SendBookingCancelledMailJob`, `booking-cancelled*.blade.php`):**
+   - Tạo `app/Mail/BookingCancelledMail.php` + HTML/plain-text tiếng Việt (subject `[Mộc Nhiên Spa] Xác nhận hủy lịch hẹn #{booking_code}`, khung giờ đã giải phóng `Asia/Ho_Chi_Minh`, lý do hủy escape `{{ }}`, số tiền cọc hoàn tính từ sổ cái `payments` — ghi rõ `0đ` khi không phát sinh hoàn, thời gian xử lý dự kiến 3–5 ngày làm việc, nút đặt lại lịch mới).
+   - Tạo `app/Jobs/SendBookingCancelledMailJob.php` (`ShouldQueue`, `tries = 3`, `type = 'cancelled'`).
+   - `CancelBookingAction.php`: dispatch `SendBookingCancelledMailJob` trong `DB::afterCommit()` khi `customer_email` không rỗng (giữ nguyên thứ tự khóa `staff_profiles -> vouchers -> bookings` và `SlotReleased`).
+4. **Nhắc hẹn 24h / 2h (`BookingReminderMail`, `SendBookingReminderJob`, `booking-reminder*.blade.php`):**
+   - Bổ sung `resources/views/emails/booking-reminder-text.blade.php`.
+   - Thêm số tiền còn lại thanh toán tại tiệm (tính từ sổ cái `payments`), nút **Signed URL** xem/đổi lịch sớm, và dùng `NotificationLog::claim()`.
+5. **Lưu ý về địa chỉ/hotline:**
+   - Bảng `businesses` hiện chưa có cột `address`/`phone`; các template chỉ render dòng địa chỉ/hotline khi tồn tại giá trị thật trên model (không hardcode thông tin giả).
+6. **Tests:**
+   - Thêm `tests/Feature/BookingEmailsTest.php` (6 test, TDD RED → GREEN).
 
 ## Trạng thái kiểm thử
-- `php -l` trên toàn bộ 15 file PHP mới/sửa: **PASS (0 lỗi cú pháp)**.
-- `npm run build` (không còn `public\hot`): **PASS** (2.99s, 0 cảnh báo chunk > 500 kB: `app` `106.83 kB`, `realtime` `61.92 kB`, `inertia` `428.45 kB`).
-- `php artisan migrate --force`, `php artisan view:clear`, `php artisan test`: **ĐANG BỊ CHẶN** bởi lỗi parse `.env`:
-  `The environment file is invalid! Failed to parse dotenv file. Encountered unexpected whitespace...`
-  (Do có giá trị chứa khoảng trắng chưa bọc dấu ngoặc kép `"..."` trong `.env` — agent không đọc/sửa `.env` để giữ an toàn bí mật.)
+- `php artisan migrate:status`: đủ 10/10 migration đã **Ran** (bao gồm `2026_12_30_000001_create_email_verification_codes_table`).
+- `php artisan view:clear`: **PASS**.
+- `php artisan test`: **92 passed (558 assertions)** (5.99s).
+- `git status -s`: sạch `.env` và `public/hot`.
 
 ## Chưa kiểm chứng / Lưu ý
-- Chưa chạy được `migrate`, `view:clear`, `php artisan test` do lỗi format `.env` ở trên.
-- Chưa kiểm thử trực quan `/verify-email` và các màn Admin mới trên Chrome DevTools.
+- Chưa gửi thử SMTP thật qua `queue:work` (test dùng `MAIL_MAILER=array` + `Mail::fake()`).
+- Chưa chạy `npm run build` ở lượt này (P8-02 không sửa JS/CSS).
+- `BookingConfirmedMail`, `BookingCancelledMail`, `BookingReminderMail` không tự gắn `ShouldQueue` vì các Job bao ngoài đã `implements ShouldQueue` (tránh queue lồng 2 lần và giữ tương thích `Mail::assertSent` của test P5).
 - Còn 3 `// shortcut:` mock driver payment/refund/webhook cần thay bằng PayOS/VNPay trước khi go-live.
 
 ## Bước tiếp theo
-1. Người dùng tự kiểm tra `.env` và bọc giá trị có chứa khoảng trắng (thường là mật khẩu ứng dụng SMTP) vào trong dấu ngoặc kép `"..."`.
-2. Sau khi sửa xong `.env`, chạy:
-   - `php artisan migrate --force`
-   - `php artisan view:clear`
-   - `php artisan test` (kỳ vọng xanh toàn bộ 86 test, gồm 6 test mới trong `EmailOtpVerificationTest.php`)
-3. Cập nhật lại `HANDOFF.md` với kết quả test cuối cùng trước khi commit **P8-01**.
+1. Kiểm tra diff và commit **P8-02** lên `main`.
+2. Nếu muốn hiển thị địa chỉ & hotline tiệm trong email, thêm 2 cột `address`, `phone` (nullable) vào bảng `businesses` và cập nhật Seeder/Admin.
+3. Chạy thử thực tế 1 vòng SMTP sandbox + `php artisan queue:work` + `php artisan schedule:work` trên môi trường local/staging.

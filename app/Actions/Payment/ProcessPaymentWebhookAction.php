@@ -173,10 +173,14 @@ class ProcessPaymentWebhookAction
                         $booking->end_at_utc,
                         $timezone
                     );
-                    Bus::chain([
-                        new GenerateReceiptPdfJob($booking->id),
-                        new SendBookingConfirmedMailJob($booking->id),
-                    ])->dispatch();
+                    if (! empty($booking->customer_email)) {
+                        Bus::chain([
+                            new GenerateReceiptPdfJob($booking->id),
+                            new SendBookingConfirmedMailJob($booking->id),
+                        ])->dispatch();
+                    } else {
+                        GenerateReceiptPdfJob::dispatch($booking->id);
+                    }
                 });
 
                 return [
@@ -246,10 +250,14 @@ class ProcessPaymentWebhookAction
                         $booking->end_at_utc,
                         $timezone
                     );
-                    Bus::chain([
-                        new GenerateReceiptPdfJob($booking->id),
-                        new SendBookingConfirmedMailJob($booking->id),
-                    ])->dispatch();
+                    if (! empty($booking->customer_email)) {
+                        Bus::chain([
+                            new GenerateReceiptPdfJob($booking->id),
+                            new SendBookingConfirmedMailJob($booking->id),
+                        ])->dispatch();
+                    } else {
+                        GenerateReceiptPdfJob::dispatch($booking->id);
+                    }
                 });
 
                 return [

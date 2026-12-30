@@ -5,6 +5,7 @@ namespace App\Actions\Booking;
 use App\Actions\Payment\IssueRefundAction;
 use App\Enums\BookingStatus;
 use App\Events\SlotReleased;
+use App\Jobs\SendBookingCancelledMailJob;
 use App\Models\Booking;
 use App\Models\StaffProfile;
 use App\Models\Voucher;
@@ -87,13 +88,17 @@ class CancelBookingAction
             ]);
 
             $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
-            DB::afterCommit(static function () use ($booking, $timezone): void {
+            DB::afterCommit(static function () use ($booking, $timezone, $reason): void {
                 SlotReleased::dispatch(
                     $booking->staff_profile_id,
                     $booking->start_at_utc,
                     $booking->end_at_utc,
                     $timezone
                 );
+
+                if (! empty($booking->customer_email)) {
+                    SendBookingCancelledMailJob::dispatch($booking->id, $reason);
+                }
             });
 
             return [

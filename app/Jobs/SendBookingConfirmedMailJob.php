@@ -7,10 +7,10 @@ use App\Enums\PaymentType;
 use App\Mail\BookingConfirmedMail;
 use App\Models\Booking;
 use App\Models\NotificationLog;
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class SendBookingConfirmedMailJob implements ShouldQueue
 {
@@ -32,12 +32,8 @@ class SendBookingConfirmedMailJob implements ShouldQueue
             return;
         }
 
-        $alreadySent = NotificationLog::query()
-            ->where('booking_id', $booking->id)
-            ->where('type', 'receipt')
-            ->exists();
-
-        if ($alreadySent) {
+        $log = NotificationLog::claim($booking->id, 'receipt', $booking->customer_email);
+        if ($log === null) {
             return;
         }
 
@@ -48,16 +44,13 @@ class SendBookingConfirmedMailJob implements ShouldQueue
 
         $pdfPath = "receipts/{$booking->booking_code}.pdf";
 
-        Mail::to($booking->customer_email)->send(
-            new BookingConfirmedMail($booking, $paidDepositAmount, $pdfPath)
-        );
-
-        NotificationLog::query()->create([
-            'booking_id' => $booking->id,
-            'type' => 'receipt',
-            'channel' => 'mail',
-            'recipient' => $booking->customer_email,
-            'sent_at_utc' => CarbonImmutable::now('UTC'),
-        ]);
+        try {
+            Mail::to($booking->customer_email)->send(
+                new BookingConfirmedMail($booking, $paidDepositAmount, $pdfPath)
+            );
+        } catch (Throwable $e) {
+            $log->delete();
+            throw $e;
+        }
     }
 }
