@@ -7,10 +7,14 @@ use App\Actions\Booking\MarkNoShowAction;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\BookingStatusLog;
 use App\Models\Business;
 use App\Models\Payment;
+use App\Models\StaffProfile;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -129,6 +133,137 @@ class DashboardController extends Controller
                 'deposit_amount' => $booking->deposit_amount,
             ]);
 
+        $requestedRange = (string) $request->query('range', '7d');
+        $range = in_array($requestedRange, ['7d', '30d', 'month'], true) ? $requestedRange : '7d';
+
+        $revenueFromLocal = match ($range) {
+            '30d' => $nowLocal->startOfDay()->subDays(29),
+            'month' => $nowLocal->startOfMonth(),
+            default => $nowLocal->startOfDay()->subDays(6),
+        };
+        $revenueToLocal = $nowLocal->endOfDay();
+
+        $seriesPayments = Payment::query()
+            ->where('status', PaymentStatus::Succeeded->value)
+            ->whereBetween('paid_at_utc', [$revenueFromLocal->utc(), $revenueToLocal->utc()])
+            ->get(['type', 'amount', 'paid_at_utc']);
+
+        $dailyAmounts = [];
+        $cursor = $revenueFromLocal;
+        while ($cursor->lessThanOrEqualTo($revenueToLocal)) {
+            $dailyAmounts[$cursor->toDateString()] = 0;
+            $cursor = $cursor->addDay();
+        }
+
+        foreach ($seriesPayments as $payment) {
+            if ($payment->paid_at_utc === null) {
+                continue;
+            }
+            $dayKey = CarbonImmutable::instance($payment->paid_at_utc)
+                ->setTimezone($timezone)
+                ->toDateString();
+            if (! array_key_exists($dayKey, $dailyAmounts)) {
+                continue;
+            }
+            $delta = $payment->type === PaymentType::Refund ? -(int) $payment->amount : (int) $payment->amount;
+            $dailyAmounts[$dayKey] += $delta;
+        }
+
+        $revenueSeries = [];
+        foreach ($dailyAmounts as $dateKey => $amount) {
+            $revenueSeries[] = [
+                'date' => $dateKey,
+                'label' => CarbonImmutable::createFromFormat('Y-m-d', $dateKey)->format('d/m'),
+                'amount' => $amount,
+            ];
+        }
+
+        $serviceCounts = (clone $rangeBookingQuery)
+            ->whereIn('status', [BookingStatus::Confirmed->value, BookingStatus::Completed->value])
+            ->with('service:id,name')
+            ->selectRaw('service_id, COUNT(*) as aggregate')
+            ->groupBy('service_id')
+            ->orderByDesc('aggregate')
+            ->get();
+
+        $totalServiceOrders = (int) $serviceCounts->sum('aggregate');
+        $topServices = [];
+        if ($totalServiceOrders > 0) {
+            $topThree = $serviceCounts->take(3);
+            $otherCount = (int) $serviceCounts->slice(3)->sum('aggregate');
+            foreach ($topThree as $row) {
+                $count = (int) $row->aggregate;
+                $topServices[] = [
+                    'name' => $row->service?->name ?? 'Dịch vụ khác',
+                    'count' => $count,
+                    'percent' => (int) round(($count / $totalServiceOrders) * 100),
+                ];
+            }
+            if ($otherCount > 0) {
+                $topServices[] = [
+                    'name' => 'Khác',
+                    'count' => $otherCount,
+                    'percent' => (int) round(($otherCount / $totalServiceOrders) * 100),
+                ];
+            }
+        }
+
+        $todayStartUtc = $nowLocal->startOfDay()->utc();
+        $todayEndUtc = $nowLocal->endOfDay()->utc();
+        $yesterdayStartUtc = $nowLocal->subDay()->startOfDay()->utc();
+        $yesterdayEndUtc = $nowLocal->subDay()->endOfDay()->utc();
+
+        $bookingsToday = Booking::query()
+            ->when($business !== null, fn ($q) => $q->where('business_id', $business->id))
+            ->whereBetween('start_at_utc', [$todayStartUtc, $todayEndUtc])
+            ->count();
+        $bookingsYesterday = Booking::query()
+            ->when($business !== null, fn ($q) => $q->where('business_id', $business->id))
+            ->whereBetween('start_at_utc', [$yesterdayStartUtc, $yesterdayEndUtc])
+            ->count();
+
+        $kpiComparison = [
+            'bookings_today' => $bookingsToday,
+            'bookings_delta' => $bookingsToday - $bookingsYesterday,
+            'customers_total' => User::query()->where('role', UserRole::Customer->value)->count(),
+            'staff_active_count' => StaffProfile::query()
+                ->when($business !== null, fn ($q) => $q->where('business_id', $business->id))
+                ->where('is_active', true)
+                ->count(),
+        ];
+
+        $recentActivities = BookingStatusLog::query()
+            ->with(['booking:id,booking_code,customer_name,service_id', 'booking.service:id,name'])
+            ->latest('id')
+            ->limit(6)
+            ->get()
+            ->map(function (BookingStatusLog $log) use ($timezone): array {
+                $labelMap = [
+                    'pending_payment' => 'Giữ chỗ mới',
+                    'confirmed' => 'Đã xác nhận đơn',
+                    'completed' => 'Hoàn thành dịch vụ',
+                    'cancelled' => 'Đã hủy lịch',
+                    'expired' => 'Đơn hết hạn giữ chỗ',
+                    'no_show' => 'Khách không đến',
+                    'late_payment_review' => 'Cần rà soát thanh toán trễ',
+                ];
+                $code = $log->booking?->booking_code ?? '—';
+                $serviceName = $log->booking?->service?->name;
+                $atLocal = $log->created_at
+                    ? CarbonImmutable::instance($log->created_at)->setTimezone($timezone)
+                    : CarbonImmutable::now($timezone);
+
+                return [
+                    'id' => $log->id,
+                    'type' => $log->to_status,
+                    'title' => ($labelMap[$log->to_status] ?? $log->to_status) . " · {$code}",
+                    'subtitle' => $serviceName ?: ($log->reason ?: 'Cập nhật trạng thái'),
+                    'at_human' => $atLocal->format('H:i d/m'),
+                ];
+            })
+            ->values()
+            ->all();
+
         return Inertia::render('Admin/Dashboard', [
             'stats' => $stats,
             'bookings' => $bookings,
@@ -138,6 +273,11 @@ class DashboardController extends Controller
                 'status' => $status,
                 'q' => $search,
             ],
+            'range' => $range,
+            'revenueSeries' => $revenueSeries,
+            'topServices' => $topServices,
+            'kpiComparison' => $kpiComparison,
+            'recentActivities' => $recentActivities,
             'statusOptions' => $allowedStatuses,
             'timezone' => $timezone,
         ]);

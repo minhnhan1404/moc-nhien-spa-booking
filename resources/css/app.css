@@ -1,38 +1,56 @@
 @import 'tailwindcss';
 
+@theme {
+    --color-spa-cream: var(--bg);
+    --color-spa-surface: var(--surface);
+    --color-spa-sand: var(--elevated);
+    --color-spa-border: var(--border);
+    --color-spa-ink: var(--text);
+    --color-spa-muted: var(--muted);
+    --color-spa-primary: var(--primary);
+    --color-spa-accent: var(--accent);
+    --color-spa-gold: var(--gold);
+}
+
 :root,
 [data-theme="spa"] {
-    --bg: #F4F7F5;
-    --surface: #FFFFFF;
-    --elevated: #EAF1ED;
-    --border: #D7E1DB;
-    --text: #132A23;
-    --muted: #476359;
-    --primary: #1F5143;
+    --bg: #F7F2E8;
+    --surface: #FFFCF7;
+    --elevated: #EFE8DA;
+    --border: #E3DAC9;
+    --text: #1F3127;
+    --muted: #54665B;
+    --primary: #2E523F;
+    --primary-hover: #234131;
     --on-primary: #FFFFFF;
-    --accent: #2F7A63;
+    --sidebar-bg: #2E523F;
+    --sidebar-active: rgba(255, 255, 255, 0.16);
+    --sidebar-border: rgba(255, 255, 255, 0.12);
+    --accent: #7EA182;
     --on-accent: #FFFFFF;
-    --accent-soft: #E5F1EC;
-    --slot-held-bg: #ECF2EF;
-    --slot-held-border: #5E7D72;
-    --slot-booked-bg: #E7EEEA;
+    --accent-soft: #E5EFE7;
+    --sand: #DFD1B7;
+    --gold: #DFB062;
+    --slot-held-bg: #F1ECE1;
+    --slot-held-border: #8B806B;
+    --slot-booked-bg: #E9E3D7;
     --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
-    --radius-card: 1rem;
+    --radius-card: 1.125rem;
     --radius-btn: 0.75rem;
     --radius-pill: 9999px;
-    --shadow-card: 0 2px 10px rgba(19, 42, 35, 0.04), 0 8px 24px rgba(19, 42, 35, 0.04);
-    --focus-ring: #2F7A63;
-    --st-confirmed-bg: #E0F2EA;
-    --st-confirmed-fg: #144936;
-    --st-pending-bg: #FDF1DA;
-    --st-pending-fg: #7A4B0A;
-    --st-late-bg: #FCEAEA;
-    --st-late-fg: #872020;
-    --st-completed-bg: #E4F0F7;
-    --st-completed-fg: #1A4B6E;
-    --st-cancelled-bg: #E9EFEC;
-    --st-cancelled-fg: #3B5249;
+    --shadow-card: 0 2px 10px rgba(31, 49, 39, 0.04), 0 8px 24px rgba(31, 49, 39, 0.05);
+    --focus-ring: #2E523F;
+    --st-confirmed-bg: #E1EFE5;
+    --st-confirmed-fg: #1E4D32;
+    --st-pending-bg: #FBF0D9;
+    --st-pending-fg: #7C4D0E;
+    --st-late-bg: #F9E4E1;
+    --st-late-fg: #8B2A22;
+    --st-completed-bg: #E3EDF4;
+    --st-completed-fg: #1D4B6B;
+    --st-cancelled-bg: #EFEAE0;
+    --st-cancelled-fg: #4E4A40;
 }
 
 * {
@@ -195,7 +213,7 @@ button.theme-card:hover,
     overflow: hidden;
     min-height: min(78vh, 620px);
     color: #fff;
-    background: #102a1e;
+    background: #244233;
 }
 
 .slide {
@@ -219,15 +237,15 @@ button.theme-card:hover,
 }
 
 .bg-0 {
-    background: radial-gradient(circle at 72% 40%, #5f8f55 0, transparent 40%), radial-gradient(circle at 12% 88%, #2f6b4f 0, transparent 45%), #102a1e;
+    background: radial-gradient(circle at 72% 40%, #5E8465 0, transparent 42%), radial-gradient(circle at 12% 88%, #2E523F 0, transparent 48%), #244233;
 }
 
 .bg-1 {
-    background: radial-gradient(circle at 22% 28%, #4f8a6a 0, transparent 44%), radial-gradient(circle at 86% 82%, #3f6b35 0, transparent 45%), #0e241c;
+    background: radial-gradient(circle at 22% 28%, #5E8465 0, transparent 44%), radial-gradient(circle at 86% 82%, #3F684D 0, transparent 46%), #213D2F;
 }
 
 .bg-2 {
-    background: radial-gradient(circle at 62% 74%, #6c8f5a 0, transparent 46%), radial-gradient(circle at 10% 14%, #1f5a4a 0, transparent 45%), #13261a;
+    background: radial-gradient(circle at 62% 74%, #7EA182 0, transparent 45%), radial-gradient(circle at 10% 14%, #2E523F 0, transparent 46%), #254334;
 }
 
 .is-active .slide-bg {
@@ -266,8 +284,9 @@ button.theme-card:hover,
 .slide-btn {
     min-width: 180px;
     padding: 0.8rem 1.5rem;
-    border: 2px solid #B7DDB0;
+    border: 2px solid #DFB062;
     border-radius: 999px;
+    background: rgba(223, 176, 98, 0.12);
     color: #fff;
     font-weight: 700;
     font-size: 0.9rem;
@@ -275,8 +294,8 @@ button.theme-card:hover,
 }
 
 .slide-btn:hover {
-    background: #B7DDB0;
-    color: #102a1e;
+    background: #DFB062;
+    color: #1B3527;
 }
 
 .slide-arrow {

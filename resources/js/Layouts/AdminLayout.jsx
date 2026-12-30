@@ -1,22 +1,113 @@
 import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import BrandLogo from '@/Components/UI/BrandLogo';
 
 const NAV_ITEMS = [
-    { href: '/admin', label: 'Tổng quan', match: (url) => url === '/admin' || url.startsWith('/admin?') },
-    { href: '/admin/vouchers', label: 'Voucher', match: (url) => url.startsWith('/admin/vouchers') },
-    { href: '/admin/customers', label: 'Khách hàng', match: (url) => url.startsWith('/admin/customers') },
-    { href: '/admin/campaigns', label: 'Khuyến mãi', match: (url) => url.startsWith('/admin/campaigns') },
+    {
+        href: '/admin',
+        label: 'Tổng quan',
+        match: (url) => url === '/admin' || url.startsWith('/admin?'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+        ),
+    },
+    {
+        href: '/admin/vouchers',
+        label: 'Voucher',
+        match: (url) => url.startsWith('/admin/vouchers'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 1 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 1 0 0-4V7Z" />
+                <path d="M12 8v8" strokeDasharray="2 2" />
+            </svg>
+        ),
+    },
+    {
+        href: '/admin/customers',
+        label: 'Khách hàng',
+        match: (url) => url.startsWith('/admin/customers'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="9" cy="8" r="3.5" />
+                <path d="M3 19a6 6 0 0 1 12 0" strokeLinecap="round" />
+                <path d="M16 11a3 3 0 1 0 0-6" strokeLinecap="round" />
+                <path d="M18 19a5 5 0 0 0-2-4" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
+        href: '/admin/campaigns',
+        label: 'Chiến dịch email',
+        match: (url) => url.startsWith('/admin/campaigns'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="m3 7 9 6 9-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+        ),
+    },
 ];
+
+function getGreeting(timezone) {
+    try {
+        const hourStr = new Intl.DateTimeFormat('en-GB', {
+            hour: 'numeric',
+            hour12: false,
+            timeZone: timezone,
+        }).format(new Date());
+        const hour = Number.parseInt(hourStr, 10);
+        if (hour < 12) return { text: 'Chào buổi sáng', isEvening: false };
+        if (hour < 18) return { text: 'Chào buổi chiều', isEvening: false };
+        return { text: 'Chào buổi tối', isEvening: true };
+    } catch {
+        return { text: 'Xin chào', isEvening: false };
+    }
+}
+
+function getTodayLabel(timezone) {
+    try {
+        return new Intl.DateTimeFormat('vi-VN', {
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            timeZone: timezone,
+        }).format(new Date());
+    } catch {
+        return '';
+    }
+}
+
+function getInitials(name = '') {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'AD';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default function AdminLayout({ title = 'Quản trị', children }) {
     const { url, props } = usePage();
     const { business, auth, flash, errors } = props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
 
+    const timezone = business?.timezone ?? 'Asia/Ho_Chi_Minh';
+    const businessName = business?.name ?? 'Mộc Nhiên Spa';
+    const userName = auth?.user?.name ?? 'Quản trị viên';
+    const greeting = getGreeting(timezone);
+    const todayLabel = getTodayLabel(timezone);
+
     useEffect(() => {
         if (!sidebarOpen) {
             return undefined;
         }
+
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
 
         const handleKeyDown = (event) => {
             if (event.key === 'Escape') {
@@ -26,24 +117,62 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
 
         window.addEventListener('keydown', handleKeyDown);
 
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener('keydown', handleKeyDown);
+        };
     }, [sidebarOpen]);
 
     const sidebarContent = (
-        <div className="flex h-full flex-col bg-spa-surface">
-            <div className="flex h-16 items-center justify-between border-b border-spa-border px-5">
+        <div
+            className="relative flex h-full flex-col overflow-hidden text-white"
+            style={{ backgroundColor: 'var(--sidebar-bg)' }}
+        >
+            {/* Subtle botanical leaf watermark */}
+            <svg
+                aria-hidden="true"
+                viewBox="0 0 180 220"
+                className="pointer-events-none absolute -bottom-6 -right-8 h-52 w-44 text-white"
+                style={{ opacity: 0.14 }}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+            >
+                <path d="M90 210 C88 150, 72 95, 32 30" strokeLinecap="round" />
+                <path d="M84 170 C115 162, 138 140, 148 112 C116 116, 94 134, 84 170 Z" />
+                <path d="M76 135 C42 132, 18 114, 10 86 C42 86, 66 102, 76 135 Z" />
+                <path d="M62 96 C96 86, 122 64, 132 34 C98 38, 72 60, 62 96 Z" />
+                <path d="M46 60 C24 52, 12 34, 10 14 C32 18, 44 36, 46 60 Z" />
+            </svg>
+
+            <div
+                className="relative z-10 flex items-center justify-between gap-2 px-5 py-5"
+                style={{ borderBottom: '1px solid var(--sidebar-border)' }}
+            >
                 <Link
                     href="/admin"
                     onClick={() => setSidebarOpen(false)}
-                    className="font-serif text-lg font-semibold text-spa-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
+                    className="flex items-center gap-2.5 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded-lg"
                 >
-                    {business?.name ?? 'Mộc Nhiên Spa'}
+                    <span className="h-10 w-10 shrink-0 rounded-full bg-white/10 p-1 flex items-center justify-center">
+                        <span className="brightness-0 invert block h-full w-full">
+                            <BrandLogo decorative />
+                        </span>
+                    </span>
+                    <div className="min-w-0">
+                        <div className="truncate font-serif text-base font-semibold leading-tight text-white">
+                            {businessName}
+                        </div>
+                        <div className="truncate text-[11px] text-white/75">
+                            Không gian quản trị
+                        </div>
+                    </div>
                 </Link>
                 <button
                     type="button"
                     onClick={() => setSidebarOpen(false)}
                     aria-label="Đóng thanh bên"
-                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-spa-muted hover:bg-spa-sand lg:hidden"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white/80 hover:bg-white/10 lg:hidden"
                 >
                     <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
                         <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -51,7 +180,7 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                 </button>
             </div>
 
-            <nav aria-label="Menu quản trị" className="flex-1 space-y-1 p-4">
+            <nav aria-label="Menu quản trị" className="relative z-10 flex-1 space-y-1 p-3.5">
                 {NAV_ITEMS.map((item) => {
                     const active = item.match(url);
                     return (
@@ -59,30 +188,36 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                             key={item.href}
                             href={item.href}
                             onClick={() => setSidebarOpen(false)}
-                            className={`flex min-h-[44px] items-center rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary ${
+                            style={active ? { backgroundColor: 'var(--sidebar-active)' } : undefined}
+                            className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                                 active
-                                    ? 'bg-spa-primary text-white'
-                                    : 'text-spa-ink hover:bg-spa-sand'
+                                    ? 'font-semibold text-white'
+                                    : 'font-medium text-white/80 hover:bg-white/10 hover:text-white'
                             }`}
                         >
-                            {item.label}
+                            {item.icon}
+                            <span>{item.label}</span>
                         </Link>
                     );
                 })}
             </nav>
 
-            <div className="space-y-2 border-t border-spa-border p-4">
+            <div
+                className="relative z-10 space-y-2 p-3.5"
+                style={{ borderTop: '1px solid var(--sidebar-border)' }}
+            >
                 <Link
                     href="/"
-                    className="flex min-h-[40px] items-center justify-center rounded-lg border border-spa-border bg-spa-cream px-3 py-2 text-sm font-medium text-spa-ink transition-colors hover:bg-spa-sand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
+                    onClick={() => setSidebarOpen(false)}
+                    className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                    Trang chủ
+                    Về trang chủ
                 </Link>
                 <Link
                     href="/logout"
                     method="post"
                     as="button"
-                    className="flex w-full min-h-[40px] items-center justify-center rounded-lg border border-spa-border bg-spa-surface px-3 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                    className="flex w-full min-h-[42px] items-center justify-center rounded-xl border border-white/15 px-3 py-2 text-sm font-medium text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                     Đăng xuất
                 </Link>
@@ -92,61 +227,114 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
 
     return (
         <div className="flex min-h-screen bg-spa-cream text-spa-ink">
-            <aside className="hidden w-64 shrink-0 border-r border-spa-border lg:block">
-                {sidebarContent}
+            <aside className="hidden w-[240px] shrink-0 lg:block">
+                <div className="sticky top-0 h-screen">{sidebarContent}</div>
             </aside>
 
             {sidebarOpen && (
                 <div className="fixed inset-0 z-40 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Menu quản trị">
                     <div
-                        className="fixed inset-0 bg-spa-ink/50"
+                        className="fixed inset-0 bg-spa-ink/55 backdrop-blur-[1px]"
                         onClick={() => setSidebarOpen(false)}
                         aria-hidden="true"
                     />
-                    <aside className="relative z-10 w-72 max-w-[85vw] border-r border-spa-border shadow-xl">
+                    <aside className="relative z-10 w-64 max-w-[85vw] shadow-2xl">
                         {sidebarContent}
                     </aside>
                 </div>
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-spa-border bg-spa-surface px-4 sm:px-6">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => setSidebarOpen(true)}
-                            aria-expanded={sidebarOpen}
-                            aria-label="Mở menu quản trị"
-                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-spa-border text-spa-ink hover:bg-spa-sand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary lg:hidden"
-                        >
-                            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-                                <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-                            </svg>
-                        </button>
-                        <h1 className="truncate font-serif text-lg font-semibold text-spa-ink sm:text-xl">
+                {/* Mobile forest header */}
+                <div
+                    className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 px-4 text-white lg:hidden"
+                    style={{ backgroundColor: 'var(--sidebar-bg)' }}
+                >
+                    <button
+                        type="button"
+                        onClick={() => setSidebarOpen(true)}
+                        aria-expanded={sidebarOpen}
+                        aria-label="Mở menu quản trị"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    >
+                        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                            <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+                        </svg>
+                    </button>
+                    <span className="truncate font-serif text-base font-semibold">{businessName}</span>
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">
+                        {getInitials(userName)}
+                    </span>
+                </div>
+
+                {/* Warm cream top bar */}
+                <header className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden px-4 pt-5 pb-2 sm:px-6">
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 120 60"
+                        className="pointer-events-none absolute -top-2 left-2 h-14 w-28 text-spa-primary"
+                        style={{ opacity: 0.08 }}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                    >
+                        <path d="M8 54 C30 40, 58 24, 108 12" strokeLinecap="round" />
+                        <path d="M42 36 C38 18, 52 8, 66 8 C64 24, 54 34, 42 36 Z" />
+                        <path d="M72 24 C74 8, 90 2, 104 4 C98 18, 86 24, 72 24 Z" />
+                    </svg>
+
+                    <div className="relative z-10 min-w-0">
+                        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-spa-muted">
+                            {greeting.isEvening ? (
+                                <svg className="h-3.5 w-3.5 text-spa-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+                                </svg>
+                            ) : (
+                                <svg className="h-3.5 w-3.5 text-spa-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="4" />
+                                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" strokeLinecap="round" />
+                                </svg>
+                            )}
+                            <span>
+                                {greeting.text}, <strong className="text-spa-ink">{userName}</strong>
+                            </span>
+                        </p>
+                        <h1 className="truncate font-serif text-xl font-semibold text-spa-ink sm:text-2xl">
                             {title}
                         </h1>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-3 text-sm text-spa-muted">
-                        <span className="hidden rounded-full border border-spa-border bg-spa-sand px-2.5 py-1 text-xs font-medium text-spa-ink sm:inline-flex">
-                            {business?.timezone ?? 'Asia/Ho_Chi_Minh'}
-                        </span>
-                        <span className="truncate max-w-[140px]">
-                            {auth?.user?.name ?? 'Chưa đăng nhập'}
-                            {auth?.user?.role && ` (${auth.user.role})`}
+                    <div className="relative z-10 flex shrink-0 items-center gap-2.5">
+                        {todayLabel && (
+                            <span className="hidden rounded-full border border-spa-border bg-spa-surface px-3 py-1.5 text-xs font-medium text-spa-muted sm:inline-flex">
+                                {todayLabel}
+                            </span>
+                        )}
+                        <span
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-spa-primary text-xs font-bold text-white"
+                            title={`${userName}${auth?.user?.role ? ` (${auth.user.role})` : ''}`}
+                        >
+                            {getInitials(userName)}
                         </span>
                     </div>
                 </header>
 
                 <main className="flex-1 p-4 sm:p-6">
                     {flash?.success && (
-                        <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+                        <div
+                            role="status"
+                            className="mb-4 rounded-xl border px-4 py-3 text-sm font-medium"
+                            style={{ backgroundColor: 'var(--st-confirmed-bg)', borderColor: '#c3decb', color: 'var(--st-confirmed-fg)' }}
+                        >
                             {flash.success}
                         </div>
                     )}
                     {(flash?.error || errors?.booking) && (
-                        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+                        <div
+                            role="alert"
+                            className="mb-4 rounded-xl border px-4 py-3 text-sm font-medium"
+                            style={{ backgroundColor: 'var(--st-late-bg)', borderColor: '#edc5bf', color: 'var(--st-late-fg)' }}
+                        >
                             {flash?.error || errors?.booking}
                         </div>
                     )}

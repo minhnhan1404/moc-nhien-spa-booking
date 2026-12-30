@@ -542,7 +542,12 @@ export default function Home({
             )}
 
             {toast && (
-                <div role="status" aria-live="polite" className="fixed bottom-5 right-5 z-50 rounded-lg bg-[#181C24] border border-[#343C4D] px-4 py-2.5 text-sm font-medium text-[#F3F4F6] shadow-xl">
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="fixed bottom-5 right-5 z-50 rounded-lg border px-4 py-2.5 text-sm font-medium shadow-xl"
+                    style={{ backgroundColor: 'var(--primary)', borderColor: 'var(--primary-hover)', color: 'var(--on-primary)' }}
+                >
                     {toast}
                 </div>
             )}

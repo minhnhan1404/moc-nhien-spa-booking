@@ -199,4 +199,124 @@ class AdminDashboardTest extends TestCase
 
         $this->assertAuthenticatedAs($owner);
     }
+
+    public function test_dashboard_revenue_series_top_services_and_recent_activities(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner]);
+        $customer = User::factory()->create(['role' => UserRole::Customer]);
+        $tz = 'Asia/Ho_Chi_Minh';
+        $todayLocal = CarbonImmutable::now($tz)->startOfDay();
+        $todayKey = $todayLocal->toDateString();
+        $yesterdayKey = $todayLocal->subDay()->toDateString();
+
+        $services = Service::query()->orderBy('id')->get();
+        $bookingToday = $this->createBooking([
+            'booking_code' => 'BK-SER-01',
+            'service_id' => $services[0]->id,
+            'start_at_utc' => $todayLocal->addHours(10)->utc(),
+            'end_at_utc' => $todayLocal->addHours(11)->utc(),
+            'status' => BookingStatus::Confirmed,
+        ]);
+        $bookingYesterday = $this->createBooking([
+            'booking_code' => 'BK-SER-02',
+            'service_id' => $services[1]->id,
+            'start_at_utc' => $todayLocal->subDay()->addHours(10)->utc(),
+            'end_at_utc' => $todayLocal->subDay()->addHours(11)->utc(),
+            'status' => BookingStatus::Completed,
+        ]);
+
+        // Succeeded deposit & refund today -> net 70000
+        Payment::query()->create([
+            'booking_id' => $bookingToday->id,
+            'type' => PaymentType::Deposit,
+            'status' => PaymentStatus::Succeeded,
+            'amount' => 100000,
+            'provider' => 'mock',
+            'idempotency_key' => 'ser-dep-today',
+            'paid_at_utc' => $todayLocal->addHours(9)->utc(),
+        ]);
+        Payment::query()->create([
+            'booking_id' => $bookingToday->id,
+            'type' => PaymentType::Refund,
+            'status' => PaymentStatus::Succeeded,
+            'amount' => 30000,
+            'provider' => 'mock',
+            'idempotency_key' => 'ser-ref-today',
+            'paid_at_utc' => $todayLocal->addHours(10)->utc(),
+        ]);
+        // Failed payment must be ignored
+        Payment::query()->create([
+            'booking_id' => $bookingToday->id,
+            'type' => PaymentType::Deposit,
+            'status' => PaymentStatus::Failed,
+            'amount' => 500000,
+            'provider' => 'mock',
+            'idempotency_key' => 'ser-fail-today',
+            'paid_at_utc' => $todayLocal->addHours(10)->utc(),
+        ]);
+        // Deposit yesterday -> 50000
+        Payment::query()->create([
+            'booking_id' => $bookingYesterday->id,
+            'type' => PaymentType::Deposit,
+            'status' => PaymentStatus::Succeeded,
+            'amount' => 50000,
+            'provider' => 'mock',
+            'idempotency_key' => 'ser-dep-yest',
+            'paid_at_utc' => $todayLocal->subDay()->addHours(9)->utc(),
+        ]);
+
+        for ($i = 0; $i < 8; $i++) {
+            $bookingToday->statusLogs()->create([
+                'from_status' => BookingStatus::PendingPayment->value,
+                'to_status' => BookingStatus::Confirmed->value,
+                'reason' => "Sự kiện test {$i}",
+            ]);
+        }
+
+        $this->actingAs($owner)
+            ->get('/admin?range=7d')
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($todayKey, $yesterdayKey, $customer): void {
+                $page->where('range', '7d')
+                    ->has('revenueSeries', 7)
+                    ->has('topServices', 2)
+                    ->has('recentActivities', 6)
+                    ->where('kpiComparison.bookings_today', 1)
+                    ->where('kpiComparison.bookings_delta', 0)
+                    ->where('kpiComparison.customers_total', 1)
+                    ->where('kpiComparison.staff_active_count', 2);
+
+                $props = $page->toArray()['props'];
+                $seriesByDate = collect($props['revenueSeries'])->keyBy('date');
+                $this->assertSame(70000, $seriesByDate[$todayKey]['amount']);
+                $this->assertSame(50000, $seriesByDate[$yesterdayKey]['amount']);
+
+                $firstActivity = $props['recentActivities'][0];
+                $this->assertArrayNotHasKey('customer_phone', $firstActivity);
+                $this->assertArrayNotHasKey('customer_email', $firstActivity);
+                $this->assertNotNull($customer->id);
+            });
+
+        $this->actingAs($owner)
+            ->get('/admin?range=30d')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('range', '30d')
+                ->has('revenueSeries', 30)
+            );
+    }
+
+    public function test_dashboard_top_services_returns_empty_array_when_no_bookings(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner]);
+
+        $this->actingAs($owner)
+            ->get('/admin?range=7d')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('topServices', [])
+                ->has('revenueSeries', 7)
+                ->where('recentActivities', [])
+            );
+    }
 }
