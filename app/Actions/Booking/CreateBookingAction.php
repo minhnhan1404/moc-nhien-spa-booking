@@ -62,6 +62,7 @@ class CreateBookingAction
                 ->whereKey($data['service_id'])
                 ->where('business_id', $staff->business_id)
                 ->where('is_active', true)
+                ->where('status', 'active')
                 ->firstOrFail();
 
             // Canonical lock order 2: vouchers (only when a voucher code is supplied)
@@ -100,7 +101,7 @@ class CreateBookingAction
                 throw new RuntimeException('Khung giờ này vừa có người giữ chỗ hoặc đã kín.');
             }
 
-            $subtotalAmount = $service->price;
+            $subtotalAmount = $service->totalUnitPrice();
             $discountAmount = 0;
 
             if ($voucher !== null) {
@@ -117,9 +118,11 @@ class CreateBookingAction
                 }
             }
 
+            $baseDeposit = $service->computeDepositAmount();
             $totalAmount = max(0, $subtotalAmount - $discountAmount);
-            $depositAmount = min($service->computeDepositAmount(), $totalAmount);
+            $depositAmount = min($baseDeposit, $totalAmount);
             $isZeroDue = $totalAmount === 0 || $depositAmount === 0;
+            $holdMinutes = (int) ($staff->business?->hold_minutes ?: self::HOLD_MINUTES);
 
             $initialStatus = $isZeroDue ? BookingStatus::Confirmed : BookingStatus::PendingPayment;
             $redemptionStatus = $isZeroDue ? VoucherRedemptionStatus::Confirmed : VoucherRedemptionStatus::Reserved;
@@ -127,6 +130,12 @@ class CreateBookingAction
             $booking = Booking::query()->create([
                 'business_id' => $staff->business_id,
                 'service_id' => $service->id,
+                'service_name_snapshot' => $service->name,
+                'service_duration_snapshot' => $service->duration_minutes,
+                'service_buffer_before_snapshot' => $service->buffer_before_minutes,
+                'service_buffer_after_snapshot' => $service->buffer_after_minutes,
+                'service_unit_price_snapshot' => $subtotalAmount,
+                'service_deposit_snapshot' => $baseDeposit,
                 'staff_profile_id' => $staff->id,
                 'user_id' => $data['user_id'] ?? null,
                 'customer_id' => $data['customer_id'] ?? null,
@@ -137,7 +146,7 @@ class CreateBookingAction
                 'start_at_utc' => $startAtUtc,
                 'end_at_utc' => $endAtUtc,
                 'status' => $initialStatus,
-                'hold_expires_at' => $isZeroDue ? null : $nowUtc->addMinutes(self::HOLD_MINUTES),
+                'hold_expires_at' => $isZeroDue ? null : $nowUtc->addMinutes($holdMinutes),
                 'subtotal_amount' => $subtotalAmount,
                 'discount_amount' => $discountAmount,
                 'voucher_id' => $voucher?->id,

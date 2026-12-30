@@ -219,6 +219,11 @@ export default function Home({
                                 <h2 id="sec-services" className="theme-heading text-lg font-bold">1. Chọn gói dịch vụ</h2>
                                 <span className="text-xs" style={{ color: 'var(--muted)' }}>{services.length} gói khả dụng</span>
                             </div>
+                            {business?.guide_before_booking && (
+                                <p className="mb-3 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed" style={{ background: 'var(--elevated)', borderColor: 'var(--border)', color: 'var(--muted)' }}>
+                                    {business.guide_before_booking}
+                                </p>
+                            )}
                             <div className="space-y-3" role="radiogroup" aria-label="Danh sách dịch vụ">
                                 {services.map((svc) => {
                                     const selected = svc.id === service.id;
@@ -232,18 +237,36 @@ export default function Home({
                                             className={`focus-ring w-full text-left theme-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${selected ? 'fx-pop' : ''}`}
                                             style={selected ? { border: '2px solid var(--primary)' } : undefined}
                                         >
-                                            <div className="space-y-1.5 min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border" style={selected ? { borderColor: 'var(--primary)', background: 'var(--primary)', color: 'var(--on-primary)' } : { borderColor: 'var(--muted)' }}>
-                                                        {selected && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
-                                                    </span>
-                                                    <span className="font-semibold text-sm sm:text-base">{svc.name}</span>
-                                                </div>
-                                                <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{svc.desc}</p>
-                                                <div className="flex items-center gap-2 flex-wrap pt-0.5">
-                                                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: 'var(--elevated)', color: 'var(--text)' }}>{svc.duration} phút</span>
-                                                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: 'var(--elevated)', color: 'var(--muted)' }}>Đệm {svc.buffer}p</span>
-                                                    <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>{formatDepositLabel(svc)}</span>
+                                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                                                {svc.image_url && (
+                                                    <img
+                                                        src={svc.image_url}
+                                                        alt={svc.name}
+                                                        className="h-16 w-20 shrink-0 rounded-lg object-cover border"
+                                                        style={{ borderColor: 'var(--border)' }}
+                                                    />
+                                                )}
+                                                <div className="space-y-1.5 min-w-0">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border" style={selected ? { borderColor: 'var(--primary)', background: 'var(--primary)', color: 'var(--on-primary)' } : { borderColor: 'var(--muted)' }}>
+                                                            {selected && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+                                                        </span>
+                                                        <span className="font-semibold text-sm sm:text-base">{svc.name}</span>
+                                                        {svc.category_name && (
+                                                            <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--primary)' }}>
+                                                                {svc.category_name}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>{svc.short_desc || svc.desc}</p>
+                                                    <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                                                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: 'var(--elevated)', color: 'var(--text)' }}>{svc.duration} phút</span>
+                                                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: 'var(--elevated)', color: 'var(--muted)' }}>Đệm {svc.buffer}p</span>
+                                                        {svc.surcharge_amount > 0 && (
+                                                            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium" style={{ background: 'var(--st-pending-bg)', color: 'var(--st-pending-fg)' }}>Phụ phí +{formatVND(svc.surcharge_amount)}</span>
+                                                        )}
+                                                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--primary)' }}>{formatDepositLabel(svc)}</span>
+                                                    </div>
                                                 </div>
                                             </div>
                                             <div className="sm:text-right shrink-0">

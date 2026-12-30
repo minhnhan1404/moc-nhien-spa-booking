@@ -10,9 +10,29 @@ class Business extends Model
     protected $fillable = [
         'name',
         'tagline',
+        'address',
+        'phone',
         'timezone',
         'policy_text',
+        'booking_advance_days',
+        'slot_interval_minutes',
+        'hold_minutes',
+        'max_bookings_per_staff_slot',
+        'allow_staff_selection',
+        'guide_before_booking',
+        'guide_after_booking',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'booking_advance_days' => 'integer',
+            'slot_interval_minutes' => 'integer',
+            'hold_minutes' => 'integer',
+            'max_bookings_per_staff_slot' => 'integer',
+            'allow_staff_selection' => 'boolean',
+        ];
+    }
 
     public function staffProfiles(): HasMany
     {
@@ -22,6 +42,11 @@ class Business extends Model
     public function services(): HasMany
     {
         return $this->hasMany(Service::class);
+    }
+
+    public function serviceCategories(): HasMany
+    {
+        return $this->hasMany(ServiceCategory::class);
     }
 
     public function bookings(): HasMany

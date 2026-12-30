@@ -23,18 +23,26 @@ class BookingController extends Controller
         $timezone = $business->timezone ?: 'Asia/Ho_Chi_Minh';
 
         $services = $business->services()
+            ->with('category:id,name')
             ->where('is_active', true)
+            ->where('status', 'active')
+            ->orderBy('sort_order')
             ->orderBy('id')
             ->get([
                 'id',
+                'category_id',
                 'name',
+                'short_description',
                 'description',
+                'image_path',
                 'duration_minutes',
                 'buffer_before_minutes',
                 'buffer_after_minutes',
                 'price',
+                'surcharge_amount',
                 'deposit_type',
                 'deposit_value',
+                'allow_staff_selection',
             ]);
 
         $staffProfiles = $business->staffProfiles()
@@ -42,7 +50,8 @@ class BookingController extends Controller
             ->orderBy('id')
             ->get(['id', 'name', 'role_title', 'initials']);
 
-        $dates = $availability->upcomingDates($timezone, 7);
+        $advanceDays = max(1, min(30, (int) ($business->booking_advance_days ?: 7)));
+        $dates = $availability->upcomingDates($timezone, $advanceDays);
 
         $dateKeys = array_column($dates, 'key');
         $requestedDate = (string) $request->query('date', '');
@@ -60,17 +69,25 @@ class BookingController extends Controller
                 'id' => $business->id,
                 'name' => $business->name,
                 'tagline' => $business->tagline,
+                'address' => $business->address,
+                'phone' => $business->phone,
                 'timezone' => $timezone,
                 'policy' => $business->policy_text,
+                'guide_before_booking' => $business->guide_before_booking,
+                'guide_after_booking' => $business->guide_after_booking,
             ],
             'services' => $services->map(fn ($svc) => [
                 'id' => $svc->id,
                 'name' => $svc->name,
+                'category_name' => $svc->category?->name,
+                'short_desc' => $svc->short_description,
                 'desc' => $svc->description,
+                'image_url' => $svc->imageUrl(),
                 'duration' => $svc->duration_minutes,
                 'buffer_before' => $svc->buffer_before_minutes,
                 'buffer' => $svc->buffer_after_minutes,
                 'price' => $svc->price,
+                'surcharge_amount' => (int) ($svc->surcharge_amount ?? 0),
                 'depositType' => $svc->deposit_type,
                 'depositValue' => $svc->deposit_value,
             ])->values(),

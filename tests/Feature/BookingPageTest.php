@@ -25,7 +25,7 @@ class BookingPageTest extends TestCase
                 ->where('business.name', 'Mộc Nhiên Spa')
                 ->has('services', 3)
                 ->has('staffProfiles', 2)
-                ->has('dates', 7)
+                ->has('dates', 14)
                 ->has('slots', 10)
             );
 

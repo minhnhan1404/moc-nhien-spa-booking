@@ -30,7 +30,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $business = Business::query()->first(['name', 'timezone']);
+        $business = Business::query()->first(['name', 'timezone', 'address', 'phone', 'guide_before_booking', 'guide_after_booking']);
         $tier = $user?->membership_tier ?? MembershipTier::Member;
 
         return [
@@ -39,6 +39,10 @@ class HandleInertiaRequests extends Middleware
             'business' => [
                 'name' => $business?->name ?? 'Mộc Nhiên Spa',
                 'timezone' => $business?->timezone ?? 'Asia/Ho_Chi_Minh',
+                'address' => $business?->address,
+                'phone' => $business?->phone,
+                'guide_before_booking' => $business?->guide_before_booking,
+                'guide_after_booking' => $business?->guide_after_booking,
                 'currency' => 'VND',
             ],
             'auth' => [

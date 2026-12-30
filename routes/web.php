@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\BusinessSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PromoCampaignController;
+use App\Http\Controllers\Admin\ServiceCatalogController;
 use App\Http\Controllers\Admin\VoucherController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -76,8 +78,21 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
     Route::get('/campaigns', [PromoCampaignController::class, 'index'])->name('campaigns.index');
+    Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
+    Route::get('/settings', [BusinessSettingController::class, 'show'])->name('settings.show');
 
     Route::middleware('owner')->group(function () {
+        Route::put('/settings', [BusinessSettingController::class, 'update'])->name('settings.update');
+
+        Route::post('/services', [ServiceCatalogController::class, 'store'])->name('services.store');
+        Route::put('/services/{service}', [ServiceCatalogController::class, 'update'])->name('services.update');
+        Route::patch('/services/{service}/status', [ServiceCatalogController::class, 'updateStatus'])->name('services.status');
+        Route::post('/services/{service}/duplicate', [ServiceCatalogController::class, 'duplicate'])->name('services.duplicate');
+
+        Route::post('/service-categories', [ServiceCatalogController::class, 'storeCategory'])->name('service-categories.store');
+        Route::put('/service-categories/{category}', [ServiceCatalogController::class, 'updateCategory'])->name('service-categories.update');
+        Route::patch('/service-categories/{category}/toggle', [ServiceCatalogController::class, 'toggleCategory'])->name('service-categories.toggle');
+
         Route::post('/vouchers', [VoucherController::class, 'store'])->name('vouchers.store');
         Route::put('/vouchers/{voucher}', [VoucherController::class, 'update'])->name('vouchers.update');
         Route::patch('/vouchers/{voucher}/toggle', [VoucherController::class, 'toggle'])->name('vouchers.toggle');
