@@ -54,6 +54,10 @@ class VoucherService
                 throw new RuntimeException("Mã {$voucher->code} chỉ dành cho khách hàng thành viên ({$voucher->min_tier->label()} trở lên). Vui lòng đăng nhập.");
             }
 
+            if (! $user->hasVerifiedEmail()) {
+                throw new RuntimeException("Vui lòng xác thực email trước khi sử dụng mã ưu đãi thành viên {$voucher->code}.");
+            }
+
             $userRank = ($user->membership_tier ?? \App\Enums\MembershipTier::Member)->rank();
             if ($userRank < $voucher->min_tier->rank()) {
                 throw new RuntimeException("Mã {$voucher->code} yêu cầu hạng thành viên {$voucher->min_tier->label()} trở lên.");

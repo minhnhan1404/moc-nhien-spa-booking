@@ -51,12 +51,14 @@ class HandleInertiaRequests extends Middleware
                     'loyalty_points' => (int) ($user->loyalty_points ?? 0),
                     'membership_tier' => $tier->value,
                     'membership_tier_label' => $tier->label(),
+                    'email_verified' => (bool) $user->email_verified_at,
                 ] : null,
             ],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'booking' => fn () => $request->session()->get('booking'),
+                'retry_after' => fn () => $request->session()->get('retry_after'),
             ],
         ];
     }

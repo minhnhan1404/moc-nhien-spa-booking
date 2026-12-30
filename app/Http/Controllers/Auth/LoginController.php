@@ -36,6 +36,10 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
+        if ($user && ! $user->role?->canAccessAdmin() && $user->email_verified_at === null) {
+            return redirect('/verify-email');
+        }
+
         $defaultTarget = $user?->role?->canAccessAdmin() ? '/admin' : '/my-bookings';
 
         return redirect()->intended($defaultTarget);

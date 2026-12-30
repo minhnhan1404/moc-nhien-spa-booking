@@ -81,6 +81,19 @@ export default function PublicLayout({ children, onOpenLookup }) {
                 </div>
             </header>
 
+            {user && user.email_verified === false && (
+                <div
+                    role="status"
+                    className="border-b px-4 py-2 text-center text-xs font-medium"
+                    style={{ background: 'var(--accent-soft)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                    Tài khoản của bạn chưa xác thực email.{' '}
+                    <Link href="/verify-email" className="font-semibold underline" style={{ color: 'var(--primary)' }}>
+                        Xác thực ngay →
+                    </Link>
+                </div>
+            )}
+
             <main className="flex-1 flex flex-col">{children}</main>
 
             <footer className="mt-auto border-t py-3 px-4 text-center" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>

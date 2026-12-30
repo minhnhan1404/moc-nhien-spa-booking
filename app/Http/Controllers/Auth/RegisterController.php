@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\Auth\SendEmailOtpAction;
 use App\Enums\MembershipTier;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
@@ -20,7 +21,7 @@ class RegisterController extends Controller
         return Inertia::render('Auth/Register');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, SendEmailOtpAction $sendEmailOtpAction): RedirectResponse
     {
         $request->merge([
             'phone' => PhoneNumber::clean($request->input('phone')),
@@ -56,6 +57,8 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->intended('/my-bookings')->with('success', 'Đăng ký tài khoản thành công.');
+        $sendEmailOtpAction->execute($user);
+
+        return redirect('/verify-email')->with('success', 'Đăng ký thành công. Vui lòng nhập mã xác nhận đã gửi tới email của bạn.');
     }
 }

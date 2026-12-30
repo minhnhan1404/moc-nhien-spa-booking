@@ -35,7 +35,7 @@ class CustomerAuthAndProfileTest extends TestCase
             'password_confirmation' => 'secret1234',
         ]);
 
-        $response->assertRedirect('/my-bookings');
+        $response->assertRedirect('/verify-email');
         $user = User::query()->where('email', 'lananh@yahoo.com')->firstOrFail();
         $this->assertSame(UserRole::Customer, $user->role);
         $this->assertSame(0, $user->loyalty_points);
@@ -55,7 +55,7 @@ class CustomerAuthAndProfileTest extends TestCase
             'role' => 'owner',
             'loyalty_points' => 9999,
             'membership_tier' => 'vip',
-        ])->assertRedirect('/my-bookings');
+        ])->assertRedirect('/verify-email');
 
         $user = User::query()->where('email', 'attacker@example.com')->firstOrFail();
         $this->assertSame(UserRole::Customer, $user->role);
