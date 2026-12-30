@@ -115,4 +115,7 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    'marketing_mailer' => env('MAIL_MARKETING_MAILER'),
+    'marketing_queue' => env('MAIL_MARKETING_QUEUE', 'default'),
+
 ];

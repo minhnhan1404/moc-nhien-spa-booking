@@ -36,6 +36,11 @@ class LoginController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
+        if ($user) {
+            $user->last_login_at_utc = now('UTC');
+            $user->save();
+        }
+
         if ($user && ! $user->role?->canAccessAdmin() && $user->email_verified_at === null) {
             return redirect('/verify-email');
         }

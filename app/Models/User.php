@@ -52,6 +52,10 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'loyalty_points' => 'integer',
             'membership_tier' => MembershipTier::class,
+            'marketing_opt_in' => 'boolean',
+            'marketing_opt_in_at_utc' => 'datetime',
+            'marketing_unsubscribed_at_utc' => 'datetime',
+            'last_login_at_utc' => 'datetime',
         ];
     }
 

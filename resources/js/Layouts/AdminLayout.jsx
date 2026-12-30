@@ -5,6 +5,7 @@ const NAV_ITEMS = [
     { href: '/admin', label: 'Tổng quan', match: (url) => url === '/admin' || url.startsWith('/admin?') },
     { href: '/admin/vouchers', label: 'Voucher', match: (url) => url.startsWith('/admin/vouchers') },
     { href: '/admin/customers', label: 'Khách hàng', match: (url) => url.startsWith('/admin/customers') },
+    { href: '/admin/campaigns', label: 'Khuyến mãi', match: (url) => url.startsWith('/admin/campaigns') },
 ];
 
 export default function AdminLayout({ title = 'Quản trị', children }) {

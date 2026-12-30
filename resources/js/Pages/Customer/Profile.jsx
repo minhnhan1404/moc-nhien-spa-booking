@@ -9,6 +9,7 @@ export default function Profile({ profile, stats, loyaltyLogs = [], availableVou
         name: profile.name ?? '',
         phone: profile.phone ?? '',
         email: profile.email ?? '',
+        marketing_opt_in: Boolean(profile.marketing_opt_in),
     });
 
     const passwordForm = useForm({
@@ -171,6 +172,17 @@ export default function Profile({ profile, stats, loyaltyLogs = [], availableVou
                                 )}
                             </div>
                         </div>
+
+                        <label className="flex items-start gap-2.5 text-xs leading-relaxed cursor-pointer" style={{ color: 'var(--muted)' }}>
+                            <input
+                                id="profile_marketing_opt_in"
+                                type="checkbox"
+                                checked={Boolean(infoForm.data.marketing_opt_in)}
+                                onChange={(e) => infoForm.setData('marketing_opt_in', e.target.checked)}
+                                className="mt-0.5 h-4 w-4 rounded border-spa-border accent-spa-primary"
+                            />
+                            <span>Nhận email khuyến mãi &amp; ưu đãi thành viên từ Mộc Nhiên Spa.</span>
+                        </label>
 
                         <button
                             type="submit"

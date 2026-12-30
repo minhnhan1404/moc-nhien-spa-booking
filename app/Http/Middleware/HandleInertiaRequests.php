@@ -52,6 +52,7 @@ class HandleInertiaRequests extends Middleware
                     'membership_tier' => $tier->value,
                     'membership_tier_label' => $tier->label(),
                     'email_verified' => (bool) $user->email_verified_at,
+                    'marketing_opt_in' => (bool) $user->marketing_opt_in,
                 ] : null,
             ],
             'flash' => [

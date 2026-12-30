@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\PromoCampaignController;
 use App\Http\Controllers\Admin\VoucherController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\BookingCheckoutController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Customer\MyBookingsController;
 use App\Http\Controllers\Customer\ProfileController;
+use App\Http\Controllers\NewsletterController;
 use App\Http\Controllers\VoucherPreviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -32,6 +34,11 @@ Route::get('/bookings/{booking:booking_code}/reschedule-slots', [BookingCheckout
 Route::post('/bookings/{booking:booking_code}/reschedule', [BookingCheckoutController::class, 'reschedule'])
     ->middleware('signed')
     ->name('bookings.reschedule');
+
+Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+    Route::get('/newsletter/unsubscribe/{user}', [NewsletterController::class, 'show'])->name('newsletter.unsubscribe.show');
+    Route::post('/newsletter/unsubscribe/{user}', [NewsletterController::class, 'store'])->name('newsletter.unsubscribe.store');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -68,10 +75,16 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/bookings/{booking:booking_code}/no-show', [DashboardController::class, 'noShow'])->name('bookings.no-show');
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+    Route::get('/campaigns', [PromoCampaignController::class, 'index'])->name('campaigns.index');
 
     Route::middleware('owner')->group(function () {
         Route::post('/vouchers', [VoucherController::class, 'store'])->name('vouchers.store');
         Route::put('/vouchers/{voucher}', [VoucherController::class, 'update'])->name('vouchers.update');
         Route::patch('/vouchers/{voucher}/toggle', [VoucherController::class, 'toggle'])->name('vouchers.toggle');
+        Route::get('/campaigns/preview-count', [PromoCampaignController::class, 'previewCount'])
+            ->middleware('throttle:30,1')
+            ->name('campaigns.preview-count');
+        Route::post('/campaigns', [PromoCampaignController::class, 'store'])->name('campaigns.store');
+        Route::post('/campaigns/{campaign}/send', [PromoCampaignController::class, 'send'])->name('campaigns.send');
     });
 });

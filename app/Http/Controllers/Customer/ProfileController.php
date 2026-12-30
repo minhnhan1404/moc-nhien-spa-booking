@@ -63,6 +63,7 @@ class ProfileController extends Controller
                 'loyalty_points' => $points,
                 'membership_tier' => $tier->value,
                 'membership_tier_label' => $tier->label(),
+                'marketing_opt_in' => (bool) $user->marketing_opt_in,
                 'current_threshold' => $tier->thresholdPoints(),
                 'next_tier_label' => $nextTier?->label(),
                 'next_tier_threshold' => $nextTier?->thresholdPoints(),
@@ -88,6 +89,7 @@ class ProfileController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'string', 'email', 'max:190', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => PhoneNumber::rules(),
+            'marketing_opt_in' => ['sometimes', 'boolean'],
         ], array_merge([
             'name.required' => 'Vui lòng nhập họ tên.',
             'email.required' => 'Vui lòng nhập email.',
@@ -95,11 +97,24 @@ class ProfileController extends Controller
             'email.unique' => 'Email này đã được sử dụng bởi tài khoản khác.',
         ], PhoneNumber::messages('phone')));
 
-        $user->update([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'phone' => $validated['phone'],
-        ]);
+        $user->name = $validated['name'];
+        $user->email = $validated['email'];
+        $user->phone = $validated['phone'];
+
+        if (array_key_exists('marketing_opt_in', $validated)) {
+            $newOptIn = (bool) $validated['marketing_opt_in'];
+            if ($newOptIn !== (bool) $user->marketing_opt_in) {
+                $nowUtc = now('UTC');
+                $user->marketing_opt_in = $newOptIn;
+                if ($newOptIn) {
+                    $user->marketing_opt_in_at_utc = $nowUtc;
+                } else {
+                    $user->marketing_unsubscribed_at_utc = $nowUtc;
+                }
+            }
+        }
+
+        $user->save();
 
         return back()->with('success', 'Đã cập nhật thông tin cá nhân.');
     }

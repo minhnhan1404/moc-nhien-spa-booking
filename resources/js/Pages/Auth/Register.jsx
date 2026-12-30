@@ -8,6 +8,7 @@ export default function Register() {
         phone: '',
         password: '',
         password_confirmation: '',
+        marketing_opt_in: false,
     });
 
     const submit = (e) => {
@@ -132,6 +133,17 @@ export default function Register() {
                                 style={inputStyle(false)}
                             />
                         </div>
+
+                        <label className="flex items-start gap-2.5 pt-1 text-xs leading-relaxed cursor-pointer" style={{ color: 'var(--muted)' }}>
+                            <input
+                                id="reg_marketing_opt_in"
+                                type="checkbox"
+                                checked={Boolean(form.data.marketing_opt_in)}
+                                onChange={(e) => form.setData('marketing_opt_in', e.target.checked)}
+                                className="mt-0.5 h-4 w-4 rounded border-spa-border accent-spa-primary"
+                            />
+                            <span>Nhận thông tin ưu đãi &amp; khuyến mãi từ Mộc Nhiên Spa (có thể hủy bất cứ lúc nào).</span>
+                        </label>
 
                         <button
                             type="submit"

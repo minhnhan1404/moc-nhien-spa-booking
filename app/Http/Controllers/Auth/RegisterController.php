@@ -32,6 +32,7 @@ class RegisterController extends Controller
             'email' => ['required', 'string', 'email', 'max:190', 'unique:users,email'],
             'phone' => PhoneNumber::rules(),
             'password' => ['required', 'string', 'confirmed', 'min:8'],
+            'marketing_opt_in' => ['sometimes', 'boolean'],
         ], array_merge([
             'name.required' => 'Vui lòng nhập họ tên.',
             'email.required' => 'Vui lòng nhập email.',
@@ -49,9 +50,14 @@ class RegisterController extends Controller
             'password' => $validated['password'],
         ]);
         // Explicitly force lowest privilege & default loyalty attributes; never trust client input.
+        $optIn = (bool) ($validated['marketing_opt_in'] ?? false);
+        $nowUtc = now('UTC');
         $user->role = UserRole::Customer;
         $user->loyalty_points = 0;
         $user->membership_tier = MembershipTier::Member;
+        $user->marketing_opt_in = $optIn;
+        $user->marketing_opt_in_at_utc = $optIn ? $nowUtc : null;
+        $user->last_login_at_utc = $nowUtc;
         $user->save();
 
         Auth::login($user);
