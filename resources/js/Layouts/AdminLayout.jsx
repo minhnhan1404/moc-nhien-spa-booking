@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
 import BrandLogo from '@/Components/UI/BrandLogo';
 
 const NAV_ITEMS = [
@@ -13,6 +13,28 @@ const NAV_ITEMS = [
                 <rect x="14" y="3" width="7" height="7" rx="1.5" />
                 <rect x="3" y="14" width="7" height="7" rx="1.5" />
                 <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+        ),
+    },
+    {
+        href: '/admin/bookings',
+        label: 'Lịch đặt',
+        match: (url) => url.startsWith('/admin/bookings'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2" />
+                <path d="M8 2v4M16 2v4M3 10h18" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
+        href: '/admin/notifications',
+        label: 'Thông báo',
+        match: (url) => url.startsWith('/admin/notifications'),
+        icon: (
+            <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9Z" strokeLinejoin="round" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" />
             </svg>
         ),
     },
@@ -125,8 +147,31 @@ function getInitials(name = '') {
 
 export default function AdminLayout({ title = 'Quản trị', children }) {
     const { url, props } = usePage();
-    const { business, auth, flash, errors } = props;
+    const { business, auth, flash, errors, adminNotifications } = props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [bellOpen, setBellOpen] = useState(false);
+    const bellRef = useRef(null);
+
+    const unreadCount = adminNotifications?.unread_count ?? 0;
+    const notifItems = adminNotifications?.items ?? [];
+
+    useEffect(() => {
+        if (!bellOpen) return undefined;
+        const onClickOutside = (e) => {
+            if (bellRef.current && !bellRef.current.contains(e.target)) {
+                setBellOpen(false);
+            }
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setBellOpen(false);
+        };
+        document.addEventListener('mousedown', onClickOutside);
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onClickOutside);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [bellOpen]);
 
     const timezone = business?.timezone ?? 'Asia/Ho_Chi_Minh';
     const businessName = business?.name ?? 'Mộc Nhiên Spa';
@@ -343,6 +388,89 @@ export default function AdminLayout({ title = 'Quản trị', children }) {
                                 {todayLabel}
                             </span>
                         )}
+
+                        <div className="relative" ref={bellRef}>
+                            <button
+                                type="button"
+                                onClick={() => setBellOpen((o) => !o)}
+                                aria-label="Thông báo quản trị"
+                                aria-expanded={bellOpen}
+                                className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-spa-border bg-spa-surface text-spa-ink hover:bg-spa-sand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-spa-primary"
+                            >
+                                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9Z" strokeLinejoin="round" />
+                                    <path d="M13.73 21a2 2 0 0 1-3.46 0" strokeLinecap="round" />
+                                </svg>
+                                {unreadCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-red-700 px-1 text-[10px] font-bold text-white tabular-nums">
+                                        {unreadCount > 99 ? '99+' : unreadCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            {bellOpen && (
+                                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-spa-border bg-spa-surface shadow-xl overflow-hidden z-40">
+                                    <div className="flex items-center justify-between border-b border-spa-border px-4 py-2.5">
+                                        <span className="text-xs font-bold text-spa-ink">Thông báo ({unreadCount} chưa đọc)</span>
+                                        {unreadCount > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => router.post('/admin/notifications/read-all', {}, { preserveScroll: true })}
+                                                className="text-[11px] font-semibold text-spa-primary hover:underline"
+                                            >
+                                                Đọc tất cả
+                                            </button>
+                                        )}
+                                    </div>
+                                    <ul className="max-h-72 overflow-y-auto divide-y divide-spa-border/70">
+                                        {notifItems.length === 0 ? (
+                                            <li className="px-4 py-6 text-center text-xs text-spa-muted">Chưa có thông báo nào.</li>
+                                        ) : (
+                                            notifItems.map((n) => (
+                                                <li
+                                                    key={n.id}
+                                                    className={`px-4 py-2.5 text-xs ${n.is_read ? 'bg-spa-surface' : 'bg-spa-accent-soft/60'}`}
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <span className="font-semibold text-spa-ink">{n.title}</span>
+                                                        {!n.is_read && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.patch(`/admin/notifications/${n.id}/read`, {}, { preserveScroll: true })}
+                                                                className="shrink-0 text-[10px] font-semibold text-spa-primary hover:underline"
+                                                            >
+                                                                Đã đọc
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-0.5 text-spa-muted line-clamp-2">{n.body}</p>
+                                                    <div className="mt-1 flex items-center justify-between text-[10px] text-spa-muted/80">
+                                                        <span>{n.at_local}</span>
+                                                        {n.target_url && (
+                                                            <Link
+                                                                href={n.target_url}
+                                                                onClick={() => setBellOpen(false)}
+                                                                className="font-semibold text-spa-primary hover:underline"
+                                                            >
+                                                                Mở →
+                                                            </Link>
+                                                        )}
+                                                    </div>
+                                                </li>
+                                            ))
+                                        )}
+                                    </ul>
+                                    <Link
+                                        href="/admin/notifications"
+                                        onClick={() => setBellOpen(false)}
+                                        className="block border-t border-spa-border bg-spa-cream/60 py-2 text-center text-xs font-semibold text-spa-primary hover:bg-spa-sand"
+                                    >
+                                        Xem tất cả thông báo
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
+
                         <span
                             className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-spa-primary text-xs font-bold text-white"
                             title={`${userName}${auth?.user?.role ? ` (${auth.user.role})` : ''}`}

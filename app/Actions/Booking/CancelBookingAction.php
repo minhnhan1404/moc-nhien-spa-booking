@@ -99,6 +99,16 @@ class CancelBookingAction
                 if (! empty($booking->customer_email)) {
                     SendBookingCancelledMailJob::dispatch($booking->id, $reason);
                 }
+
+                app(\App\Services\AdminNotificationService::class)->record(
+                    $booking->business_id,
+                    'booking_cancelled',
+                    "Đơn {$booking->booking_code} đã hủy",
+                    "{$booking->customer_name} đã hủy lịch hẹn.",
+                    $booking->id,
+                    "/admin/bookings?q={$booking->booking_code}",
+                    "booking_cancelled:{$booking->id}"
+                );
             });
 
             return [

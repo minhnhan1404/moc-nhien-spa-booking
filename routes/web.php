@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\BookingManagementController;
 use App\Http\Controllers\Admin\BusinessSettingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PromoCampaignController;
 use App\Http\Controllers\Admin\ServiceCatalogController;
 use App\Http\Controllers\Admin\StaffScheduleController;
@@ -81,10 +83,17 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/campaigns', [PromoCampaignController::class, 'index'])->name('campaigns.index');
     Route::get('/services', [ServiceCatalogController::class, 'index'])->name('services.index');
     Route::get('/staff', [StaffScheduleController::class, 'index'])->name('staff.index');
+    Route::get('/bookings', [BookingManagementController::class, 'index'])->name('bookings.index');
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/settings', [BusinessSettingController::class, 'show'])->name('settings.show');
 
     Route::middleware('owner')->group(function () {
         Route::put('/settings', [BusinessSettingController::class, 'update'])->name('settings.update');
+        Route::patch('/bookings/{booking}/reschedule', [BookingManagementController::class, 'reschedule'])->name('bookings.reschedule');
+        Route::patch('/bookings/{booking}/internal-note', [BookingManagementController::class, 'updateInternalNote'])->name('bookings.internal-note');
+        Route::post('/bookings/{booking}/payments/balance', [BookingManagementController::class, 'recordBalance'])->name('bookings.payments.balance');
 
         Route::post('/staff', [StaffScheduleController::class, 'store'])->name('staff.store');
         Route::put('/staff/{staff}', [StaffScheduleController::class, 'update'])->name('staff.update');

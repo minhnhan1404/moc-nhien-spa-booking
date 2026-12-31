@@ -35,6 +35,7 @@ class Booking extends Model
         'voucher_code',
         'total_amount',
         'deposit_amount',
+        'internal_note',
         'rescheduled_from_id',
     ];
 

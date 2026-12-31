@@ -483,12 +483,15 @@ export default function Dashboard({
                 <section className="theme-card p-4 sm:p-5 lg:col-span-8">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h2 className="font-serif text-base font-bold text-spa-ink">Lịch hẹn</h2>
-                        <div className="flex flex-wrap gap-2 text-xs text-spa-muted">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-spa-muted">
                             <span>Xác nhận: <strong className="text-spa-ink tabular-nums">{stats?.confirmed ?? 0}</strong></span>
                             <span>·</span>
                             <span>Chờ cọc: <strong className="text-spa-ink tabular-nums">{stats?.pending_payment ?? 0}</strong></span>
                             <span>·</span>
                             <span>Hủy: <strong className="text-spa-ink tabular-nums">{stats?.cancelled ?? 0}</strong></span>
+                            <Link href="/admin/bookings" className="font-semibold text-spa-primary hover:underline">
+                                Xem tất cả →
+                            </Link>
                         </div>
                     </div>
 

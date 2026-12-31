@@ -181,6 +181,15 @@ class ProcessPaymentWebhookAction
                     } else {
                         GenerateReceiptPdfJob::dispatch($booking->id);
                     }
+                    app(\App\Services\AdminNotificationService::class)->record(
+                        $booking->business_id,
+                        'booking_confirmed',
+                        "Đơn {$booking->booking_code} đã xác nhận",
+                        "{$booking->customer_name} đã hoàn tất đặt cọc qua webhook.",
+                        $booking->id,
+                        "/admin/bookings?q={$booking->booking_code}",
+                        "booking_confirmed:{$booking->id}"
+                    );
                 });
 
                 return [
@@ -220,6 +229,18 @@ class ProcessPaymentWebhookAction
                         'changed_by' => null,
                     ]);
 
+                    DB::afterCommit(static function () use ($booking): void {
+                        app(\App\Services\AdminNotificationService::class)->record(
+                            $booking->business_id,
+                            'late_payment_review',
+                            "Cần rà soát thanh toán trễ · {$booking->booking_code}",
+                            "{$booking->customer_name} đã chuyển cọc nhưng khung giờ đã có người khác giữ.",
+                            $booking->id,
+                            "/admin/bookings?q={$booking->booking_code}",
+                            "late_payment_review:{$booking->id}"
+                        );
+                    });
+
                     return [
                         'outcome' => 'late_payment_review',
                         'http_status' => 200,
@@ -258,6 +279,15 @@ class ProcessPaymentWebhookAction
                     } else {
                         GenerateReceiptPdfJob::dispatch($booking->id);
                     }
+                    app(\App\Services\AdminNotificationService::class)->record(
+                        $booking->business_id,
+                        'booking_confirmed',
+                        "Đơn {$booking->booking_code} đã xác nhận",
+                        "{$booking->customer_name} đã hoàn tất đặt cọc qua webhook.",
+                        $booking->id,
+                        "/admin/bookings?q={$booking->booking_code}",
+                        "booking_confirmed:{$booking->id}"
+                    );
                 });
 
                 return [

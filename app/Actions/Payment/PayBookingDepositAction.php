@@ -80,6 +80,18 @@ class PayBookingDepositAction
                 'changed_by' => $booking->customer_id,
             ]);
 
+            DB::afterCommit(static function () use ($booking): void {
+                app(\App\Services\AdminNotificationService::class)->record(
+                    $booking->business_id,
+                    'booking_confirmed',
+                    "Đơn {$booking->booking_code} đã xác nhận",
+                    "{$booking->customer_name} đã thanh toán cọc thành công.",
+                    $booking->id,
+                    "/admin/bookings?q={$booking->booking_code}",
+                    "booking_confirmed:{$booking->id}"
+                );
+            });
+
             return $payment;
         });
     }

@@ -3,8 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Enums\MembershipTier;
+use App\Models\AdminNotification;
 use App\Models\Business;
 use App\Models\BusinessHour;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -48,6 +50,38 @@ class HandleInertiaRequests extends Middleware
             }
         }
 
+        $adminNotifications = null;
+        if ($user && $user->role?->canAccessAdmin() && $business !== null) {
+            $tz = $business->timezone ?: 'Asia/Ho_Chi_Minh';
+            $unreadCount = AdminNotification::query()
+                ->where('business_id', $business->id)
+                ->whereNull('read_at_utc')
+                ->count();
+            $latestItems = AdminNotification::query()
+                ->where('business_id', $business->id)
+                ->latest('id')
+                ->limit(8)
+                ->get()
+                ->map(fn (AdminNotification $n): array => [
+                    'id' => $n->id,
+                    'type' => $n->type,
+                    'title' => $n->title,
+                    'body' => $n->body,
+                    'target_url' => AdminNotification::sanitizeTargetUrl($n->target_url),
+                    'is_read' => $n->read_at_utc !== null,
+                    'at_local' => $n->created_at
+                        ? CarbonImmutable::instance($n->created_at)->setTimezone($tz)->format('H:i d/m')
+                        : '',
+                ])
+                ->values()
+                ->all();
+
+            $adminNotifications = [
+                'unread_count' => $unreadCount,
+                'items' => $latestItems,
+            ];
+        }
+
         return [
             ...parent::share($request),
             'appName' => $business?->name ?? 'Mộc Nhiên Spa',
@@ -75,6 +109,7 @@ class HandleInertiaRequests extends Middleware
                     'marketing_opt_in' => (bool) $user->marketing_opt_in,
                 ] : null,
             ],
+            'adminNotifications' => $adminNotifications,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'warning' => fn () => $request->session()->get('warning'),

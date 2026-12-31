@@ -283,7 +283,7 @@ class StaffScheduleController extends Controller
             ->where('end_at_utc', '>', $startAtUtc)
             ->count();
 
-        TimeOff::query()->create([
+        $timeOff = TimeOff::query()->create([
             'business_id' => $business->id,
             'staff_profile_id' => $validated['staff_profile_id'],
             'start_at_utc' => $startAtUtc,
@@ -293,6 +293,16 @@ class StaffScheduleController extends Controller
         ]);
 
         if ($conflictCount > 0) {
+            app(\App\Services\AdminNotificationService::class)->record(
+                $business->id,
+                'time_off_conflict',
+                'Lịch nghỉ trùng đơn khách đã đặt',
+                "Có {$conflictCount} lịch hẹn đang tồn tại trùng khoảng nghỉ mới.",
+                null,
+                '/admin/staff',
+                "time_off_conflict:{$timeOff->id}"
+            );
+
             return back()
                 ->with('success', 'Đã thêm lịch nghỉ.')
                 ->with('warning', "Lưu ý: Có {$conflictCount} lịch hẹn đang tồn tại trùng khoảng nghỉ này. Hệ thống KHÔNG tự hủy đơn, vui lòng chủ động liên hệ khách.");

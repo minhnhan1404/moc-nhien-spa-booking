@@ -206,6 +206,15 @@ class CreateBookingAction
                     } else {
                         GenerateReceiptPdfJob::dispatch($booking->id);
                     }
+                    app(\App\Services\AdminNotificationService::class)->record(
+                        $booking->business_id,
+                        'booking_confirmed',
+                        "Đơn {$booking->booking_code} đã xác nhận",
+                        "{$booking->customer_name} đã đặt lịch (ưu đãi {$booking->voucher_code}, cọc 0đ).",
+                        $booking->id,
+                        "/admin/bookings?q={$booking->booking_code}",
+                        "booking_confirmed:{$booking->id}"
+                    );
                 } else {
                     SlotHeld::dispatch(
                         $booking->staff_profile_id,

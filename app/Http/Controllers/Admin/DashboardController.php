@@ -144,6 +144,7 @@ class DashboardController extends Controller
         $revenueToLocal = $nowLocal->endOfDay();
 
         $seriesPayments = Payment::query()
+            ->whereIn('type', [PaymentType::Deposit->value, PaymentType::Refund->value])
             ->where('status', PaymentStatus::Succeeded->value)
             ->whereBetween('paid_at_utc', [$revenueFromLocal->utc(), $revenueToLocal->utc()])
             ->get(['type', 'amount', 'paid_at_utc']);

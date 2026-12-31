@@ -106,9 +106,19 @@ class RescheduleBookingAction
             ]);
 
             $timezone = $booking->business?->timezone ?: 'Asia/Ho_Chi_Minh';
-            DB::afterCommit(static function () use ($oldStaffId, $oldStartUtc, $oldEndUtc, $targetStaff, $targetStartUtc, $newEndUtc, $timezone): void {
+            DB::afterCommit(static function () use ($booking, $oldStaffId, $oldStartUtc, $oldEndUtc, $targetStaff, $targetStartUtc, $newEndUtc, $timezone): void {
                 SlotReleased::dispatch($oldStaffId, $oldStartUtc, $oldEndUtc, $timezone);
                 SlotBooked::dispatch($targetStaff->id, $targetStartUtc, $newEndUtc, $timezone);
+
+                app(\App\Services\AdminNotificationService::class)->record(
+                    $booking->business_id,
+                    'booking_rescheduled',
+                    "Khách đổi lịch · {$booking->booking_code}",
+                    "{$booking->customer_name} đã đổi lịch hẹn sang khung giờ mới.",
+                    $booking->id,
+                    "/admin/bookings?q={$booking->booking_code}",
+                    "booking_rescheduled:{$booking->id}:{$targetStartUtc->timestamp}"
+                );
             });
 
             return $booking->fresh();
